@@ -3,6 +3,16 @@
 This is a machine-readable reference for AI agents interacting with the
 Cube's Projection wiki (https://cubeprojection.miraheze.org).
 
+## Fast agent entry point
+
+Start with `code/docs/llms.txt` in a local checkout. For a plain-text copy, use
+[GitHub Raw](https://raw.githubusercontent.com/forhearts/cube-projection/main/code/docs/llms.txt)
+or [Docs:llms.txt on the wiki](https://cubeprojection.miraheze.org/w/index.php?title=Docs:llms.txt&action=raw).
+If a direct wiki request returns HTTP 403, use the repository copy.
+
+For page examples, see **Common Patterns**. For publishing, see **Agent API**.
+Update this reference in the same change as every project update.
+
 ---
 
 ## Project Overview
@@ -242,6 +252,12 @@ card, hero, badge, divider, kbd.
 
 The Agent API lets an AI agent submit wiki edits through an authenticated
 browser session, bypassing Cloudflare bot protection.
+
+### Publishing checklist
+
+1. Update `code/docs/llms.txt` alongside the affected source and documentation. Keep parameters, examples, limitations, and publishing instructions current.
+2. When publishing to the wiki, submit the affected pages in dependency order, then submit `Docs:llms.txt`.
+3. Compare the raw wiki text with `code/docs/llms.txt` and verify the affected pages in a browser.
 
 ### Components
 

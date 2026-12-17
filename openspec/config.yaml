@@ -37,7 +37,8 @@ rules:
     - 遵守 Lua 优先、JS 最小化的职责划分；若违背须说明理由
   tasks:
     - 每个任务指明要修改的本地文件
-    - 最后包含「经浏览器控制台提交到 wiki 并在线验证」的任务，列出需提交的页面清单及提交顺序（被依赖的 Module/Template 先上传）
+    - 任何代码、模板、模块、工具或文档更新 MUST 在同一变更中同步更新 code/docs/llms.txt，并在发布清单中包含 Docs:llms.txt
+    - 最后包含「经浏览器控制台提交到 wiki 并在线验证」的任务，列出需提交的页面清单及提交顺序（被依赖的 Module/Template 先上传，Docs:llms.txt 在受影响页面之后上传）
 
 operations:
   apply:
