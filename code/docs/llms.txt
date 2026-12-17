@@ -56,8 +56,8 @@ Pages declare frontend dependencies via `{{libs}}` and `{{rehead}}` templates.
 Execution order:
 1. `Module:Libs` (Lua, server-side): resolves library names → CDN URLs → JSON
 2. `Module:Rehead` (Lua, server-side): validates head params → HTML string
-3. `MediaWiki:Common.js` (browser): reads JSON, runs rehead(), cleanup(),
-   injects `<script>`/`<link>` tags, shows loading overlay until done
+3. `MediaWiki:Common.js` (browser) reads the resource JSON and first head declaration,
+   runs optional cleanup, merges declared head elements, then loads libraries.
 
 ### Key Principle: Lua-first
 
@@ -103,9 +103,9 @@ Parameters:
 - `css`: comma-separated CSS library names
 - `daisyui`: daisyUI component list for on-demand loading (requires css=daisyui)
 - `daisyui-theme`: daisyUI theme name (default: light)
-- `cleanup`: true → remove all MediaWiki chrome, keep only .mw-parser-output
-- `clean`: extra CSS selectors to preserve during cleanup (comma-separated)
-- `rehead`: true → replace <head> with {{rehead}} output
+- `cleanup` (default false) removes old head entries and MediaWiki chrome. It keeps .mw-parser-output and resources marked data-cp-libs.
+- `clean` lists comma-separated CSS selectors to preserve during cleanup. For example, `clean=head title,head link[rel=canonical],.mw-category-generated` keeps the title and canonical link in head and the category listing in body.
+- `rehead` (default false) merges the first {{rehead}} declaration. With both flags enabled, cleanup runs first. New values override matching preserved entries.
 
 Registered JS libraries (Module:Libs):
 - `tailwind` — Tailwind CSS browser runtime (required for daisyUI)
@@ -131,8 +131,19 @@ Registered CSS libraries:
 **File:** `code/Template/rehead`
 **Wiki page:** `模板:rehead`
 
-Defines page <head> content. Requires `{{libs|rehead=true}}` to take effect.
-Produces a hidden `.mw-rehead` element; Common.js reads it and replaces <head>.
+To keep the skin and change only the title, use both lines below.
+
+```
+{{rehead|title=My Page}}
+{{libs|rehead=true}}
+```
+
+Common.js reads the first hidden `.mw-rehead` node before cleanup. If it is missing,
+rehead logs a warning and skips injection. Cleanup still follows its own flag.
+Title and charset are singletons. Meta keys use the attribute and its value
+(name, property, http-equiv, or itemprop). Icons match by media, ink-game links
+by rel. For repeated keys the last declaration wins. Distinct style blocks coexist.
+For a custom layout, use `{{libs|cleanup=true|rehead=true}}` with a declaration like this one.
 
 ```
 {{rehead
@@ -148,7 +159,7 @@ Parameters:
 - `title`: browser tab title
 - `meta`: one meta tag per line; attrs as `key:value, key:value`
   - Allowed attr names: charset, name, content, http-equiv, property, itemprop
-  - Viewport is added automatically if not declared
+  - Preserve the existing viewport unless explicitly overridden. After cleanup or injection, Common.js adds UTF-8 and width=device-width, initial-scale=1 only if missing.
 - `style`: inline CSS text (filtered: blocks javascript:, expression(), @import)
 - `icon`: favicon; station-local path (/) or data:image/svg+xml only
   - Dual favicon: `light:/path\ndark:/path` (one per line with scheme prefix)
@@ -396,7 +407,7 @@ Full list: https://daisyui.com/docs/cdn/
 |------------------------------------|-------------------------------------------|-----------------------------------------------|
 | Page blank after load              | cleanup=true, no content in .mw-parser-output | Add visible content; check console for [libs] errors |
 | Tab title unchanged                | rehead=true missing or {{rehead}} missing | Add both; set title= in {{rehead}}            |
-| Mobile renders at ~980px           | No viewport meta                          | {{rehead}} auto-adds it; or declare explicitly |
+| Mobile renders at ~980px           | Missing or unsuitable viewport            | Check the final viewport and override via meta= with rehead=true |
 | daisyUI component has no style     | Component not in daisyui= param           | Add component name to daisyui=                |
 | Tailwind classes not working       | js=tailwind not loaded                    | Add js=tailwind to {{libs}}                   |
 | agentAPI submit → not_logged_in    | Tab not on Tool:AI接口 or not logged in   | Navigate to Tool:AI接口 and ensure login      |

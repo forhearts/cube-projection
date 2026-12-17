@@ -46,8 +46,9 @@
 |css=模块名,模块名,...
 |daisyui=组件名,组件名,...
 |daisyui-theme=主题名
-|cleanup=true|false
-|rehead=true|false
+|cleanup=false
+|clean=head title,head link[rel=canonical]
+|rehead=false
 }}</pre>
 
 ; js
@@ -71,12 +72,31 @@
 : <code>emerald</code> 等，见 https://daisyui.com/docs/themes/
 
 ; cleanup
-: 设为 <code>true</code> 时，清空页面除正文外的所有界面元素
-: （导航栏、侧栏、页脚、编辑链接等）。默认 <code>false</code>。
+: 设为 <code>true</code> 后清理旧 head 和页面外壳，保留正文及已标记的库资源。导航栏、侧栏、页脚、编辑链接和原皮肤样式会一起移除。
+
+; clean
+: 仅在清理时生效。用英文逗号分隔要保留的 CSS 选择器。比如 <code>clean=head title,head link[rel=canonical],.mw-category-generated</code> 会保留标题、规范链接和分类列表。
 
 ; rehead
-: 设为 <code>true</code> 时，使用 <nowiki>{{rehead}}</nowiki> 的内容重写 <code>&lt;head&gt;</code>。
-: 默认 <code>false</code>。启用后请同时在页面加入 <nowiki>{{rehead}}</nowiki>。
+: 设为 <code>true</code> 时，将首个 <nowiki>{{rehead}}</nowiki> 声明合并到 head，冲突项以新声明为准。没有声明时会记录警告。
+
+<table>
+<tr><th>cleanup</th><th>rehead</th><th>页面效果</th></tr>
+<tr><td>false</td><td>false</td><td>默认值。保留原页面，按需加载库。</td></tr>
+<tr><td>false</td><td>true</td><td>保留皮肤和导航，按声明修改标题、样式等。</td></tr>
+<tr><td>true</td><td>false</td><td>清理旧 head 和页面外壳，保留正文及指定元素。</td></tr>
+<tr><td>true</td><td>true</td><td>先清理，再应用新声明。新值也会覆盖 clean 保留的同名项。</td></tr>
+</table>
+
+如果只想修改标题并给正文中的提示加样式，可以保留原有皮肤。
+
+<pre>{{rehead
+|title=观测记录
+|style=.observation-note{color:#0969da}
+}}
+{{libs|rehead=true}}
+
+&lt;p class="observation-note"&gt;下一次观测安排在周五。&lt;/p&gt;</pre>
 
 <div class="alert alert-warning my-4">
 <span><strong>注意</strong><br/>所有库名都在 [[Module:Libs]] 的注册表中登记。未登记的模块名会被忽略，不会加载任何内容。</span>
@@ -99,19 +119,19 @@
 ; meta
 : 多个 meta 标签，每行一个；一行内多个属性用英文逗号分隔。
 : 每个属性写 <code>属性名:值</code>。例：
-: <code>name:viewport, content:width=device-width, maximum-scale=1</code>
-: 未声明 viewport 时会自动加上 <code>width=device-width, initial-scale=1</code>，保证手机按设备宽度显示；只有需要覆盖时才写。
+: <code>name:viewport, content:width=device-width, initial-scale=1</code>
+: 标题与字符集各占一项。meta 按 <code>name</code>、<code>property</code>、<code>http-equiv</code> 或 <code>itemprop</code> 的属性名和值匹配，重复声明时最后一项生效。
+: 如果没有指定 viewport，会沿用清理后仍存在的设置。最终缺少字符集或 viewport 时，Common.js 分别补上 UTF-8 和 <code>width=device-width, initial-scale=1</code>。
 
 ; style
-: 自定义内联 CSS，直接写样式文本，不需要 <code>&lt;style&gt;</code> 标签。
+: 直接写 CSS 文本。不同的样式表会共存，完全相同的样式节点会去重。规则优先级由 CSS 层叠决定。
 
 ; icon
-: 网站图标地址，必须是站内路径（以 <code>/</code> 开头），
-: 或内联 SVG（<code>data:image/svg+xml,...</code>）。
+: 可用站内路径。图标按媒体条件覆盖，<code>light:</code> 和 <code>dark:</code> 分行声明可同时生效。
 
 <div class="alert alert-success my-4">
 <span><strong>实现说明</strong><br/><nowiki>{{rehead}}</nowiki> 的内容由 [[Module:Rehead]]（Lua）校验并生成最终 HTML，
-Common.js 只负责插入 DOM。所有校验（meta 属性白名单、style 注入过滤、svg 危险内容拒绝）都在 Lua 侧完成。</span>
+Common.js 在清理后合并这些元素。插入之前还会过滤脚本等危险标签和事件属性。</span>
 </div>
 
 <h2 id="sec-4">导航栏</h2>
@@ -181,8 +201,7 @@ Common.js 只负责插入 DOM。所有校验（meta 属性白名单、style 注�
 <div class="timeline-middle">●</div>
 <div class="timeline-end">
 <h3>为什么我的页面什么都没有显示？</h3>
-<p>确认 <nowiki>{{libs}}</nowiki> 的 <code>cleanup</code> 已启用且正文内容确实存在。
-cleanup 只保留 <code>.mw-parser-output</code> 中的内容，如果正文为空，页面会显示为空白。</p>
+<p>若启用了 <code>cleanup=true</code>，请确认 <code>.mw-parser-output</code> 中有正文。如果还要保留原有的界面和皮肤，请关闭 cleanup。</p>
 </div>
 <hr/>
 </li>

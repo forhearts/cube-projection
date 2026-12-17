@@ -1,10 +1,9 @@
 <includeonly><div class="mw-rehead" hidden>{{#invoke:Rehead|main|title={{{title|}}}|meta={{{meta|}}}|style={{{style|}}}|svg={{{svg|}}}|icon={{{icon|}}}|link={{{link|}}}}}</div></includeonly><noinclude>
 {{Documentation}}
 
-本模板用于定义页面 <code>&lt;head&gt;</code> 内容。配合 <code>MediaWiki:Common.js</code> 中的
-<code>rehead</code> 功能（由 <code>{{libs|rehead=true}}</code> 启用）使用，
-不会在页面上产生任何可见内容。内容经 [[Module:Rehead]]（Lua）校验后以 JSON 形式输出，
-由脚本解析并生成真实的 head 元素。
+通过 <nowiki>{{libs|rehead=true}}</nowiki> 启用。[[Module:Rehead]] 校验声明并生成 HTML，Common.js 读取首个声明，过滤后合并进页面的 head。仅开启 rehead 会保留原有皮肤和未指定的元数据。
+
+标题与字符集各保留一项。同名 meta 和相同媒体条件的图标使用新值，不同的样式可以共存。若要先清除旧 head 和页面外壳，再注入本模板的内容，使用 <nowiki>{{libs|cleanup=true|rehead=true}}</nowiki>。
 
 == 用法 ==
 
@@ -20,7 +19,7 @@
 
 ; title: 页面标题
 ; meta: meta 标签属性，多条用换行分隔（注意保留参数内的换行），每行生成一个 &lt;meta …&gt;。
-    未声明 viewport 时自动输出 <code>width=device-width, initial-scale=1</code>，仅需覆盖时才声明
+: 保留已有 viewport。显式声明可覆盖它，最终缺失时由 Common.js 补上 <code>width=device-width, initial-scale=1</code>。
 ; style: 内联 CSS 文本
 ; icon: 图标地址，仅支持站内路径（以 / 开头）或内联 SVG（data:image/svg+xml）。
     支持浅色/深色双 favicon：用换行分隔多行，每行 <code>[light:|dark:]值</code>，

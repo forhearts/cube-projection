@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>cleanup / rehead 回归测试</title>
+<pre id="result">测试中…</pre>
+<script>
+// 直接用浏览器打开此文件。每组使用独立的 DOM，加载真实 Common.js，只模拟 ResourceLoader。
+const result = document.getElementById('result');
+const source = new URL('../code/MediaWiki/Common.js', location.href);
+const declarations = `
+  <title>新标题</title><meta name="description" content="初稿"><meta name="description" content="定稿">
+  <meta property="og:title" content="新值"><meta itemprop="title" content="新值">
+  <link rel="icon" href="data:,new"><link rel="icon" media="(prefers-color-scheme: dark)" href="data:,dark">
+  <link rel="ink-game" href="/new"><style>.custom{color:red}</style><style>.custom{color:red}</style>
+  <svg id="shape" onload="void 0"><title>图形</title></svg><script id="blocked"><\/script>`;
+
+async function test(cleanup, rehead, html = declarations, clean = '') {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  const doc = frame.contentDocument;
+  doc.head.innerHTML = `
+    <meta charset="utf-8"><title>旧标题</title><meta name="viewport" content="width=device-width, viewport-fit=cover">
+    <meta name="Description" content="旧值"><meta name="description" content="重复">
+    <meta property="og:title" content="旧值"><meta itemprop="title" content="旧值">
+    <link rel="shortcut icon" href="data:,old"><link rel="ink-game" href="/old">
+    <meta class="keep" name="author"><meta class="keep" name="robots"><link rel="canonical" href="/original">
+    <style id="skin">body{color:blue}</style><style data-cp-libs>p{color:green}</style>`;
+  doc.body.innerHTML = `<aside>导航</aside><div id="extra"></div><div class="mw-parser-output">
+    <span class="mw-use-resource">{}</span><p id="text">正文</p><span class="mw-editsection"></span></div>`;
+  const marker = doc.querySelector('.mw-use-resource');
+  Object.assign(marker.dataset, { cleanup, rehead, clean });
+  if (html !== null) {
+    const node = doc.createElement('div');
+    node.className = 'mw-rehead';
+    node.textContent = html;
+    doc.body.appendChild(node); // 特意放在正文外，验证清理前已读取声明。
+  }
+  const library = doc.head.querySelector('[data-cp-libs]');
+  const skin = doc.getElementById('skin');
+  let run;
+  const warnings = [];
+  win.mw = {
+    loader: { using: () => ({ then(fn) { run = fn; } }) },
+    log: Object.assign(() => {}, { warn: msg => warnings.push(msg), error: console.error })
+  };
+  await new Promise((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.onload = resolve;
+    script.onerror = reject;
+    script.src = source;
+    doc.head.appendChild(script);
+  });
+  await run();
+  const count = selector => doc.head.querySelectorAll(selector).length;
+  const check = (ok, message) => {
+    if (!ok) throw Error(`cleanup=${cleanup} rehead=${rehead} ${message}`);
+  };
+  check(library.parentNode === doc.head, '已加载的资源');
+  check(!!doc.querySelector('aside') === !cleanup && !!doc.querySelector('.mw-editsection') === !cleanup, '外壳');
+  check(doc.querySelector('.mw-parser-output #text') && !doc.querySelector('#cp-loading'), '正文与遮罩');
+  check(count('meta[charset]') === 1 && count('meta[name=viewport]') === 1, '基础 meta 唯一');
+  check(count('link[rel=canonical]') === +!cleanup && skin.isConnected === !cleanup, '皮肤与其他链接');
+  check(count('meta.keep') === (cleanup && !clean ? 0 : 2) && !doc.body.querySelector('meta'), 'head 保留项');
+  check(!!doc.querySelector('#extra') === (!cleanup || !!clean), 'body 保留项');
+  check(warnings.length === (rehead && html === null ? 1 : 0), '缺失声明警告');
+  const merge = rehead && html !== null;
+  check(doc.title === (merge ? '新标题' : cleanup ? '' : '旧标题'), '标题');
+  const viewport = doc.querySelector('meta[name=viewport]').content;
+  check(viewport === (merge && html.includes('initial-scale=2') ? 'width=device-width, initial-scale=2' :
+    cleanup ? 'width=device-width, initial-scale=1' : 'width=device-width, viewport-fit=cover'), 'viewport');
+  if (merge) {
+    check(count('meta[name="description" i]') === 1 && count('meta[content="定稿"]') === 1, '重名 meta');
+    check(count('meta[content="新值"]') === 2 && !count('meta[content="旧值"]'), 'property 与 itemprop');
+    check(count('link[rel~=icon]') === 2 && !count('link[href="data:,old"]'), '明暗图标');
+    check(count('link[rel=ink-game]') === 1 && count('link[href="/new"]'), '游戏链接');
+    check([...doc.head.querySelectorAll('style')].filter(el => el.textContent.includes('.custom')).length === 1, '样式去重');
+    check(count('#shape') && !count('#blocked, [onload]'), '过滤脚本和事件属性');
+  }
+  frame.remove();
+}
+
+(async () => {
+  for (const cleanup of [false, true]) {
+    await test(cleanup, false);
+    await test(cleanup, true);
+    await test(cleanup, true, null);
+  }
+  const clean = 'head .keep,head title,#extra,#text';
+  await test(true, true, '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=2">' + declarations, clean);
+  await test(true, false, null, 'head .keep,#extra,#text');
+  result.textContent = 'PASS 8/8';
+})().catch(e => { result.textContent = 'FAIL ' + (e.stack || e); });
+</script>
+</html>

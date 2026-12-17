@@ -61,10 +61,13 @@
 : daisyUI 主题名（默认 light）
 
 ; cleanup
-: <code>true</code> 时清空页面除正文外的所有界面元素
+: 默认关闭。开启后清理旧 head 和页面外壳，保留正文和带 <code>data-cp-libs</code> 标记的资源。
+
+; clean
+: 清理时额外保留的 CSS 选择器，用英文逗号分隔。例如 <code>clean=head title,.mw-category-generated</code>。
 
 ; rehead
-: <code>true</code> 时使用 <nowiki>{{rehead}}</nowiki> 重写 &lt;head&gt;
+: 默认关闭。开启后将首个 <nowiki>{{rehead}}</nowiki> 声明合并到 head，重复项采用新值。与 cleanup 同时开启时先清理再注入。[[Docs:guide/page-authoring#sec-2|查看四种组合和示例]]。
 
 <h2 id="sec-3"><nowiki>{{rehead}}</nowiki> — head 自定义</h2>
 
@@ -79,7 +82,7 @@
 : 浏览器标签页标题
 
 ; meta
-: meta 标签，每行一个，属性用逗号分隔；未声明 viewport 时自动输出 <code>width=device-width, initial-scale=1</code>
+: 每行一条，属性用英文逗号分隔。同名 meta 使用新值。保留已有的 viewport，最终缺少时补上 <code>width=device-width, initial-scale=1</code>。
 
 ; style
 : 内联 CSS（不需要 &lt;style&gt; 标签）
@@ -89,7 +92,7 @@
 
 <div class="alert alert-success my-4">
 <span><strong>实现说明</strong><br/><nowiki>{{rehead}}</nowiki> 由 [[Module:Rehead]]（Lua）校验并生成 HTML，
-Common.js 只负责插入 DOM。所有安全校验都在 Lua 侧完成。</span>
+Common.js 过滤脚本和事件属性后，将结果合并到当前 head。</span>
 </div>
 
 <h2 id="sec-4">文档外壳</h2>

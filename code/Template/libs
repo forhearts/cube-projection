@@ -5,7 +5,7 @@ data-clean="{{{clean|}}}"
 data-rehead="{{{rehead|false}}}">{{#invoke:Libs|build|js={{{js|}}}|css={{{css|}}}|daisyui={{{daisyui|}}}|daisyui-theme={{{daisyui-theme|}}}}}</span></includeonly><noinclude>
 {{Documentation}}
 
-本模板用于按需加载第三方 JS/CSS 资源，并可选启用页面清理与 head 重写，
+本模板按需加载 JS/CSS 资源，还可以独立开启页面清理与 head 注入，
 不会在页面上产生任何可见内容。
 
 == 用法 ==
@@ -29,12 +29,13 @@ data-rehead="{{{rehead|false}}}">{{#invoke:Libs|build|js={{{js|}}}|css={{{css|}}
    纯 CSS 零依赖，体积远小于整包。
 ; daisyui-theme: daisyUI 主题名（可选，默认 light）。如 dark、dracula、emerald 等，
    见 https://daisyui.com/docs/themes/
-; cleanup: 是否清空页面除用户内容外的所有界面元素，true 启用（可选，默认 false）
-; clean: 自定义保留元素，逗号分隔的 CSS 选择器（可选）。仅当 <code>cleanup=true</code> 时生效。
-: 默认只保留用户内容（.mw-parser-output）；声明后，匹配的元素（连同其祖先链）
-: 会从清理中保留下来，其余全部清除。例如：<code>clean=.mw-category-generated</code>
-: 可保留分类页的分类列表。
-; rehead: 是否使用 {{rehead}} 重写 &lt;head&gt;，true 启用（可选，默认 false）
+; cleanup: 默认关闭。设为 <code>true</code> 后清理旧 head 与页面外壳，保留正文（.mw-parser-output）和带 <code>data-cp-libs</code> 的资源。原有标题、图标和皮肤样式也会被移除。
+; clean: 仅在清理时生效。用英文逗号分隔 CSS 选择器，如 <code>clean=head title,head link[rel=canonical],.mw-category-generated</code>。选中的 head 子元素留在原位，正文外的匹配元素放到正文之后。
+; rehead: 默认关闭。设为 <code>true</code> 后将首个 <nowiki>{{rehead}}</nowiki> 的声明合并到 head。冲突时使用新值。两个开关同时开启时先清理再注入。
+
+只改标题并保留皮肤，可以这样写。
+<pre>{{rehead|title=观测记录}}
+{{libs|rehead=true}}</pre>
 
 所有 JS/CSS 路径均由 [[Module:Libs]] 生成并输出为 JSON（文本节点），
 由 Common.js 解析后注入，库名在该模块注册表中登记。

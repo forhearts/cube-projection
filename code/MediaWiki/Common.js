@@ -6,8 +6,8 @@
  * 读取 data-libs（Module:Libs 生成的 JSON，含 js/css URL 列表）并注入。
  *
  * 支持布尔开关（默认 false）：
- *   data-cleanup=true  → 清空页面，仅保留用户内容（.mw-parser-output）
- *   data-rehead=true   → 用 {{rehead}} 的内容重写 <head>
+ *   data-cleanup=true  → 清理旧 head 和正文外壳，保留正文和 clean 指定的元素
+ *   data-rehead=true   → 将 {{rehead}} 的声明合并到 head，冲突时采用新值
  *
  * 职责划分（Lua 优先，JS 只做浏览器端必须的事）：
  *   - 资源 URL 生成 / 去重 / 消毒 → Module:Libs（Lua）
@@ -17,7 +17,7 @@
  * 性能设计：
  *   - JS 统一走 mw.loader.getScript，交由 RL 管理缓存与去重。
  *   - CSS 用真实 <link> 加载，onload 后才结束 loading。
- *   - rehead/cleanup 在资源注入前独立执行，互不阻塞。
+ *   - 先读取声明，按需清理、合并 head，再注入资源。
  *   - cleanup 逐个移除页面级节点，避免 innerHTML="" 全量重建。
  */
 ( function () {
@@ -26,7 +26,7 @@
 	var LIB_TAG = "data-cp-libs";
 
 	/**
-	 * 清空页面：默认仅保留用户内容（.mw-parser-output）。
+	 * 分别清理 head 与 body，避免把要保留的 head 元素移进正文。
 	 *
 	 * 自定义保留：cleanSelectors 为逗号分隔的 CSS 选择器列表（来自 {{libs|clean=...}}）。
 	 * 匹配的元素本身会从清理中保留下来，其余全部清除。
@@ -34,20 +34,10 @@
 	 * @param {string[]} cleanSelectors 自定义保留选择器列表
 	 */
 	function cleanup( cleanSelectors ) {
-		var content = document.querySelector( ".mw-parser-output" );
-		if ( !content ) {
-			return;
-		}
-
-		// 移除标题内嵌的编辑链接（[编辑 | 编辑源代码]）等界面残留。
-		var chromeInside = content.querySelectorAll( ".mw-editsection, .mw-editsection-like, .mw-revision" );
-		Array.prototype.forEach.call( chromeInside, function ( el ) {
-			el.parentNode.removeChild( el );
-		} );
-
-		// 自定义保留：收集匹配元素本身（不保留祖先链，避免把整个 MediaWiki 界面容器带回来）。
-		var keep = [];
-		var seen = {};
+		var head = document.head;
+		var body = document.body;
+		var content = body.querySelector( ".mw-parser-output" );
+		var keep = new Set();
 		( cleanSelectors || [] ).forEach( function ( selector ) {
 			if ( !selector ) {
 				return;
@@ -60,28 +50,38 @@
 				return;
 			}
 			Array.prototype.forEach.call( nodes, function ( el ) {
-				if ( !seen[ el ] ) {
-					seen[ el ] = true;
-					keep.push( el );
-				}
+				keep.add( el );
 			} );
 		} );
 
-		// 保留元素从原位置 detach
-		keep.forEach( function ( el ) {
-			if ( el.parentNode ) {
-				el.parentNode.removeChild( el );
+		// 保留的资源原位不动，避免重新加载。
+		Array.prototype.slice.call( head.childNodes ).forEach( function ( node ) {
+			if ( !keep.has( node ) && !( node.nodeType === 1 && node.hasAttribute( LIB_TAG ) ) ) {
+				head.removeChild( node );
 			}
 		} );
 
-		var body = document.body;
+		if ( !content ) {
+			return;
+		}
+		var chromeInside = content.querySelectorAll( ".mw-editsection, .mw-editsection-like, .mw-revision" );
+		Array.prototype.forEach.call( chromeInside, function ( el ) {
+			el.parentNode.removeChild( el );
+		} );
+
+		// 仅将正文外的额外元素挂回 body，正文内部的匹配项留在原处。
+		var extras = [];
+		keep.forEach( function ( el ) {
+			if ( body.contains( el ) && !el.contains( content ) && !content.contains( el ) ) {
+				extras.push( el );
+			}
+		} );
 		while ( body.firstChild ) {
 			body.removeChild( body.firstChild );
 		}
 		body.appendChild( content );
-		// 保留元素按原顺序挂回 body（祖先在前）
-		keep.forEach( function ( el ) {
-			if ( el !== content && el.parentNode !== body ) {
+		extras.forEach( function ( el ) {
+			if ( !body.contains( el ) ) {
 				body.appendChild( el );
 			}
 		} );
@@ -89,8 +89,65 @@
 		mw.log( "[libs] cleanup 完成" );
 	}
 
+	// 最终 DOM 缺失时才补默认值，避免只改标题时覆盖皮肤的 viewport。
+	function ensureHeadDefaults() {
+		var head = document.head;
+		if ( !head.querySelector( "meta[charset]" ) ) {
+			var charset = document.createElement( "meta" );
+			charset.setAttribute( "charset", "UTF-8" );
+			head.insertBefore( charset, head.firstChild );
+		}
+		if ( !head.querySelector( 'meta[name="viewport" i]' ) ) {
+			var viewport = document.createElement( "meta" );
+			viewport.name = "viewport";
+			viewport.content = "width=device-width, initial-scale=1";
+			head.appendChild( viewport );
+		}
+	}
+
+	// 仅给有明确身份的元素分配键。普通 style 允许多份并存。
+	function headKey( el ) {
+		var tag = el.localName;
+		if ( tag === "title" ) {
+			return tag;
+		}
+		if ( tag === "meta" ) {
+			if ( el.hasAttribute( "charset" ) ) {
+				return "meta:charset";
+			}
+			var attrs = [ "name", "property", "http-equiv", "itemprop" ];
+			for ( var i = 0; i < attrs.length; i++ ) {
+				var value = el.getAttribute( attrs[ i ] );
+				if ( value ) {
+					return "meta:" + attrs[ i ] + ":" + value.trim().toLowerCase();
+				}
+			}
+		}
+		if ( tag === "link" ) {
+			var rel = el.rel.trim().toLowerCase();
+			if ( rel === "icon" || rel === "shortcut icon" ) {
+				return "link:icon:" + el.media.trim().toLowerCase();
+			}
+			if ( rel === "ink-game" ) {
+				return "link:ink-game";
+			}
+		}
+		return el.id ? tag + "#" + el.id : null;
+	}
+
+	function mergeHeadElement( el ) {
+		var head = document.head;
+		var key = headKey( el );
+		Array.prototype.slice.call( head.children ).forEach( function ( old ) {
+			if ( key ? headKey( old ) === key : old.isEqualNode( el ) ) {
+				head.removeChild( old );
+			}
+		} );
+		head.appendChild( el );
+	}
+
 	/**
-	 * 用 {{rehead}}（Module:Rehead，Lua）生成的 HTML 重写 <head>。
+	 * 把 {{rehead}}（Module:Rehead，Lua）生成的 HTML 合并到现有 head。
 	 *
 	 * Lua 侧已完成白名单校验与转义；这里用 DOMParser 解析（不执行脚本），
 	 * 并做最后一道防线：移除任何 script/iframe/object/embed 与事件属性。
@@ -98,21 +155,6 @@
 	 * @param {string} rawHtml .mw-rehead 文本节点中的 HTML
 	 */
 	function rehead( rawHtml ) {
-		var head = document.head;
-
-		// 摘出 libs 注入的 script/link
-		var kept = [];
-		Array.prototype.forEach.call( head.querySelectorAll( "[" + LIB_TAG + "]" ), function ( el ) {
-			kept.push( el );
-			el.parentNode.removeChild( el );
-		} );
-
-		// 清空 head
-		while ( head.firstChild ) {
-			head.removeChild( head.firstChild );
-		}
-		head.appendChild( document.createElement( "meta" ) ).setAttribute( "charset", "UTF-8" );
-
 		// 解析 Lua 生成的 HTML（DOMParser 不执行脚本）
 		var doc = null;
 		try {
@@ -135,19 +177,10 @@
 					}
 				} );
 			} );
-			// 移入真实 head（title/meta/style/link 在 doc.head，svg 等其余在 doc.body）
-			while ( doc.head.firstChild ) {
-				head.appendChild( doc.head.firstChild );
-			}
-			while ( doc.body.firstChild ) {
-				head.appendChild( doc.body.firstChild );
-			}
+			// DOMParser 将 SVG 放在 body。只合并顶层元素，忽略标签间的空白。
+			Array.prototype.forEach.call( doc.querySelectorAll( "head > *, body > *" ), mergeHeadElement );
 		}
 
-		// 把 libs 资源挂回
-		kept.forEach( function ( el ) {
-			head.appendChild( el );
-		} );
 		mw.log( "[libs] rehead 完成" );
 	}
 
@@ -270,7 +303,7 @@
 	/**
 	 * 显示全屏 loading 遮罩。
 	 *
-	 * 样式全部内联：rehead 会清空 head、cleanup 会清空 body，
+	 * 样式全部内联：cleanup 会清空 head 和 body，
 	 * 依赖外部 CSS（如 Common.css/site styles）会被删除，因此必须自带样式。
 	 *
 	 * @return {HTMLElement} overlay 元素，用于之后移除
@@ -307,8 +340,8 @@
 	/**
 	 * 确保隐藏样式存在。
 	 *
-	 * rehead 会清空 head，可能连带移除 site.styles 里的隐藏规则，
-	 * 因此在 rehead 之后补一条 JS 生成的 <style>，保证处理阶段页面仍处于隐藏。
+	 * cleanup 可能移除 site.styles 里的隐藏规则，
+	 * 因此在清理后补一条 JS 生成的 <style>，保证处理阶段页面仍处于隐藏。
 	 */
 	function ensureHide() {
 		if ( document.getElementById( "cp-hide" ) ) {
@@ -438,15 +471,14 @@
 			}
 		} );
 
-		// rehead 与 cleanup 不依赖资源，先独立执行。
-		// rehead 在 cleanup 之前，避免 .mw-rehead 被清掉。
+		// 声明可能位于正文外，清理前先保存其文本。
+		var rawHtml = null;
 		if ( doRehead ) {
 			var reheadNode = document.querySelector( ".mw-rehead" );
 			if ( reheadNode ) {
 				// HTML 作为文本节点内容；textContent 天然解码实体。
-				var rawHtml = reheadNode.textContent;
+				rawHtml = reheadNode.textContent;
 				reheadNode.parentNode.removeChild( reheadNode );
-				rehead( rawHtml );
 			} else {
 				mw.log.warn( "[libs] 页面声明了 rehead=true 但找不到 .mw-rehead" );
 			}
@@ -454,8 +486,14 @@
 		if ( doCleanup ) {
 			cleanup( cleanSelectors );
 		}
+		if ( rawHtml !== null ) {
+			rehead( rawHtml );
+		}
+		if ( doCleanup || rawHtml !== null ) {
+			ensureHeadDefaults();
+		}
 
-		// rehead 清空 head 后补回隐藏样式，保证 libs 加载期间页面保持空白。
+		// 清理后补回隐藏样式，保证 libs 加载期间页面保持空白。
 		// 随后创建 loading 遮罩，加载完成才解除隐藏——顺序上"先盖后显"，杜绝原始页闪现。
 		ensureHide();
 		var overlay = showLoading();

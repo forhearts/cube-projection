@@ -3,7 +3,7 @@
 -- Common.js 用 DOMParser 解析后插入 <head>（解析不执行脚本，且会二次过滤危险标签）。
 --
 -- 白名单内建于参数名：title / meta / style / svg / icon / link。
--- meta 未声明 viewport 时自动输出 width=device-width 的默认 viewport。
+-- 只输出显式声明。Common.js 检查最终 head，缺少 viewport 时再补默认值。
 -- icon 仅允许站内路径（以 / 开头）或内联 SVG（data:image/svg+xml）。
 -- link 仅允许白名单 rel（如 ink-game），href 仅允许安全 URL。
 -- 支持多行，每行格式 [scheme:]value；scheme 为 light / dark / 空（默认）。
@@ -169,26 +169,14 @@ function p.main(frame)
 	end
 
 	-- meta（多条用换行分隔）
-	local hasViewport = false
 	for line in mw.text.gsplit(args['meta'] or '', '\n') do
 		line = mw.text.trim(line)
 		if line ~= '' then
 			local attrs = parseMetaLine(line)
 			if #attrs > 0 then
-				for _, a in ipairs(attrs) do
-					if a:lower() == 'name="viewport"' then
-						hasViewport = true
-					end
-				end
 				out[#out + 1] = '<meta ' .. table.concat(attrs, ' ') .. ' />'
 			end
 		end
-	end
-
-	-- 默认 viewport：Common.js 重写 head 时会丢掉 MediaWiki 自带的 viewport，
-	-- 不补上的话手机会按约 980px 的桌面宽度渲染。页面在 meta= 中声明了 viewport 时以页面为准。
-	if not hasViewport then
-		out[#out + 1] = '<meta name="viewport" content="width=device-width, initial-scale=1" />'
 	end
 
 	-- style（过滤注入向量；防 </style> 提前闭合）

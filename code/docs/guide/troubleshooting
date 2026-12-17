@@ -16,12 +16,17 @@
 <dd>最常见原因：<code>cleanup=true</code> 已启用，但 <code>.mw-parser-output</code> 内没有任何内容，或 JS 加载失败导致 cleanup 没执行完。打开浏览器控制台（<kbd>F12</kbd>），切到 Console 面板，查找 <code>[libs]</code> 开头的日志。资源加载报错时会出现 <code>[libs] 加载 CSS/JS 失败</code>。</dd>
 
 <dt>标签页标题没变</dt>
-<dd>需要同时满足两个条件：在 <code>{{rehead}}</code> 里设置了 <code>title=</code>，<strong>并且</strong> <code>{{libs}}</code> 里启用了 <code>rehead=true</code>。两者缺一不可。</dd>
+<dd>在 <code><nowiki>{{rehead}}</nowiki></code> 里设置 <code>title=</code>，并在 <code><nowiki>{{libs}}</nowiki></code> 里启用 <code>rehead=true</code>。页面上如果有多个声明，只有首个声明生效。</dd>
+
+<dt>原有标题或皮肤消失</dt>
+<dd><code>cleanup=true</code> 会清除旧 head 和正文外壳。如果只想注入标题或 CSS，保留 <code>rehead=true</code> 并关闭 cleanup。如果需要清理页面但保留原始标题，可加 <code>clean=head title</code> 并省略新的标题声明。</dd>
 
 <dt>手机显示像缩小版桌面页面（约 980px 宽）</dt>
-<dd>页面缺少 viewport meta。如果用了 <code>rehead=true</code>，<code>{{rehead}}</code> 会自动补上默认的 <code>width=device-width, initial-scale=1</code>；如果没用 rehead，需要手动在 <code>meta=</code> 参数里声明：<pre>{{rehead
+<dd>先检查页面现有的 viewport。清理或注入后，Common.js 会补上缺失的 viewport。若旧设置不适合手机，可显式覆盖它。
+<pre>{{rehead
 |meta=name:viewport, content:width=device-width, initial-scale=1
-}}</pre></dd>
+}}
+{{libs|rehead=true}}</pre></dd>
 
 <dt>页面加载后一闪，出现原始 wiki 界面然后才切换</dt>
 <dd>这是正常现象，Common.css 中的 <code>body{visibility:hidden}</code> 负责遮挡，Common.js 加载完成后解除。如果闪烁很明显，说明 Common.css 没有正常加载，检查 MediaWiki:Common.css 是否有 <code>body { visibility: hidden; }</code>。</dd>
@@ -37,7 +42,7 @@
 <dd>确认 <code>{{libs|js=tailwind}}</code> 已声明。Tailwind 通过浏览器运行时（CDN Play CDN）工作，依赖 <code>js=tailwind</code>，不是 CSS 库。</dd>
 
 <dt>CSS 自定义样式不生效</dt>
-<dd>写在 <code>{{rehead|style=...}}</code> 里的样式注入时机晚于 daisyUI/Tailwind 加载完成后——通常没问题。如果出现优先级冲突，在选择器后加 <code>!important</code>，或用更具体的选择器。</dd>
+<dd>不同的内联样式会共存。<code><nowiki>{{rehead|style=...}}</nowiki></code> 在加载声明的库之前插入。请在开发者工具中查看生效的规则、选择器优先级和加载顺序。</dd>
 
 <dt>Animate.css 动画没效果</dt>
 <dd>需要声明 <code>css=animate</code> 并在元素上同时加 <code>animate__animated</code> 基类和具体动画类，如 <code>animate__bounce</code>。两个类缺一不可。</dd>
@@ -47,7 +52,7 @@
 
 <dl>
 <dt>不能在页面里写 <code>&lt;style&gt;</code> 或 <code>&lt;script&gt;</code></dt>
-<dd>MediaWiki Sanitizer 会过滤这两个标签。样式放到 <code>{{rehead|style=...}}</code> 参数；脚本必须通过 <code>{{libs|js=库名}}</code> 加载已注册的库。需要新脚本时，先在 [[模块:Libs]] 里注册，再通过 Agent API 或管理员账号上传 <code>MediaWiki:</code> 页面。</dd>
+<dd>MediaWiki Sanitizer 会过滤这两个标签。样式放到 <code><nowiki>{{rehead|style=...}}</nowiki></code> 参数；脚本必须通过 <code><nowiki>{{libs|js=库名}}</nowiki></code> 加载已注册的库。需要新脚本时，先在 [[模块:Libs]] 里注册，再通过 Agent API 或管理员账号上传 <code>MediaWiki:</code> 页面。</dd>
 
 <dt>用 <code>&lt;a href="..."&gt;</code> 写的链接显示为原始文本</dt>
 <dd>MediaWiki 会过滤原始 <code>&lt;a&gt;</code> 标签。链接必须用 wiki 语法：<code>[[页面名|链接文本]]</code>（站内）或 <code>[https://url 链接文本]</code>（外部）。在 Lua 模块里输出链接也要走 wikilink，见 <code>Module:Navbar</code> 的 <code>link()</code> 函数。</dd>

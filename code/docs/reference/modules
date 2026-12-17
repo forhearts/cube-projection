@@ -31,13 +31,13 @@
 
 <h2 id="sec-rehead">Module:Rehead</h2>
 
-<p>校验并生成 <code>&lt;head&gt;</code> 内容 HTML，存入 <code>.mw-rehead</code> 文本节点，由 Common.js 在 rehead 阶段读取并插入 DOM。由 <code>{{rehead}}</code> 调用。</p>
+<p>[[模板:rehead]] 调用本模块，校验显式声明并生成 HTML。Common.js 先读取首个 <code>.mw-rehead</code> 的文本，再按需清理页面，最后将新元素合并到 head。</p>
 
 <dl>
 <dt><code>p.main(frame)</code></dt>
 <dd>读取 <code>title=</code>、<code>meta=</code>、<code>style=</code>、<code>icon=</code>、<code>svg=</code>、<code>link=</code> 参数，校验后生成 HTML 字符串。</dd>
 <dd>安全措施：meta 属性名白名单（charset/name/content/http-equiv/property/itemprop）；style 过滤 <code>javascript:</code>、<code>expression()</code>、<code>@import</code>；icon 只允许站内路径与 <code>data:image/svg+xml</code>；link rel 只允许白名单（目前：<code>ink-game</code>）。</dd>
-<dd>自动行为：未声明 viewport 时补 <code>&lt;meta name="viewport" content="width=device-width, initial-scale=1" /&gt;</code>，防止手机以桌面宽度渲染。</dd>
+<dd>浏览器端按标题、字符集、meta 标识或图标媒体条件覆盖冲突项。只有最终 head 中缺少 viewport 时，Common.js 才补上 <code>width=device-width, initial-scale=1</code>。</dd>
 </dl>
 
 <h2 id="sec-navbar">Module:Navbar</h2>
