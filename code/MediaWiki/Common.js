@@ -12,7 +12,9 @@
  * 职责划分（Lua 优先，JS 只做浏览器端必须的事）：
  *   - 资源 URL 生成 / 去重 / 消毒 → Module:Libs（Lua）
  *   - head 内容校验与 HTML 生成 → Module:Rehead（Lua）
- *   - 本文件只负责：读取 JSON、注入资源、cleanup、把 Lua 生成的 head HTML 插入 DOM
+ *   - 元素替换的选择器校验与声明属性 → Module:Replace（Lua），内容由 MediaWiki 正常解析
+ *   - 本文件只负责：读取 JSON、注入资源、cleanup、把 Lua 生成的 head HTML 插入 DOM、
+ *     执行 {{replace}} 的元素替换或原位补充
  *
  * 性能设计：
  *   - JS 统一走 mw.loader.getScript，交由 RL 管理缓存与去重。
@@ -182,6 +184,65 @@
 		}
 
 		mw.log( "[libs] rehead 完成" );
+	}
+
+	/**
+	 * 处理 {{replace}} 声明（.mw-replace，内容由 MediaWiki 正常解析并消毒）。
+	 *
+	 * 每个声明独立处理：
+	 *   - target 匹配到一个或多个元素：用声明内容替换匹配元素（多个匹配各得一份副本）；
+	 *   - 选择器为空、无效或没有匹配：把内容原地展开在声明位置（没有该元素就添加）。
+	 *
+	 * @return {boolean} 是否存在并处理了声明
+	 */
+	function applyReplace() {
+		var declarations = document.querySelectorAll( ".mw-replace" );
+		if ( !declarations.length ) {
+			return false;
+		}
+		Array.prototype.forEach.call( declarations, function ( decl ) {
+			if ( !decl.parentNode ) {
+				return;
+			}
+			var target = ( decl.getAttribute( "data-target" ) || "" ).trim();
+			var matches = [];
+			if ( target ) {
+				try {
+					matches = document.querySelectorAll( target );
+				} catch ( e ) {
+					mw.log.warn( "[libs] replace 选择器无效: " + target, e );
+				}
+			}
+
+			// 先把声明内容收进片段，再记住声明位置并移除声明本身。
+			var content = document.createDocumentFragment();
+			while ( decl.firstChild ) {
+				content.appendChild( decl.firstChild );
+			}
+			var parent = decl.parentNode;
+			var nextSibling = decl.nextSibling;
+			parent.removeChild( decl );
+
+			if ( matches.length ) {
+				// 目标可能互相嵌套：外层被替换后，内层已脱离文档，跳过。
+				Array.prototype.forEach.call( matches, function ( el, index ) {
+					if ( !el.parentNode || !document.documentElement.contains( el ) ) {
+						return;
+					}
+					// 最后一个匹配使用原片段，其余克隆。
+					var fragment = ( index === matches.length - 1 ) ? content : content.cloneNode( true );
+					el.parentNode.replaceChild( fragment, el );
+				} );
+			} else {
+				// 没有匹配的元素：在声明原本位置展开内容，实现“没有就添加”。
+				parent.insertBefore(
+					content,
+					nextSibling && nextSibling.parentNode === parent ? nextSibling : null
+				);
+			}
+		} );
+		mw.log( "[libs] replace 完成" );
+		return true;
 	}
 
 	/**
@@ -400,7 +461,10 @@
 	mw.loader.using( [ "mediawiki.util" ] ).then( function () {
 		var nodes = document.querySelectorAll( ".mw-use-resource" );
 		if ( !nodes.length ) {
-			// 普通页面：无加载任务，立即解除隐藏，避免 Common.css 隐藏规则残留。
+			// 普通页面：无加载任务，仍处理独立的 {{replace}} 声明，然后解除隐藏。
+			if ( applyReplace() ) {
+				ensureHeadDefaults();
+			}
 			removeHideCss();
 			return;
 		}
@@ -489,7 +553,8 @@
 		if ( rawHtml !== null ) {
 			rehead( rawHtml );
 		}
-		if ( doCleanup || rawHtml !== null ) {
+		var didReplace = applyReplace();
+		if ( doCleanup || rawHtml !== null || didReplace ) {
 			ensureHeadDefaults();
 		}
 

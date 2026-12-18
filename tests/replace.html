@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>replace 回归测试</title>
+<pre id="result">测试中…</pre>
+<script>
+// 直接用浏览器打开此文件。每个用例使用独立 iframe 与真实 Common.js，只模拟 ResourceLoader。
+const result = document.getElementById('result');
+const source = new URL('../code/MediaWiki/Common.js', location.href).href;
+let passed = 0;
+
+async function runCase(setup) {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  const doc = frame.contentDocument;
+  doc.head.innerHTML = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>旧标题</title>';
+  setup(doc);
+  const warnings = [];
+  let run;
+  win.mw = {
+    loader: {
+      using: () => ({ then(fn) { run = fn; } }),
+      getScript: () => Promise.resolve()
+    },
+    log: Object.assign(() => {}, { warn: msg => warnings.push(msg), error: console.error })
+  };
+  await new Promise((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.onload = resolve;
+    script.onerror = reject;
+    script.src = source;
+    doc.head.appendChild(script);
+  });
+  await run();
+  frame.remove();
+  return { doc, warnings };
+}
+
+function check(ok, message) {
+  if (!ok) throw Error(message);
+}
+
+async function main() {
+  // 1. 无 {{libs}} 的普通页面：替换已有元素
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div id="old">旧内容</div>
+        <div class="mw-parser-output">
+          <span class="mw-replace" data-target="#old" hidden><strong id="new">新内容</strong></span>
+        </div>`;
+    });
+    check(!doc.querySelector('#old'), '普通页面：旧元素应被替换');
+    check(doc.querySelector('#new') && doc.querySelector('#new').textContent === '新内容', '普通页面：新内容应出现');
+    check(!doc.querySelector('.mw-replace'), '普通页面：声明应被移除');
+    passed++;
+  }
+
+  // 2. 目标不存在：在声明位置添加内容
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div class="mw-parser-output">
+          <p id="before">前</p>
+          <span class="mw-replace" data-target="#missing" hidden><em id="added">添加内容</em></span>
+          <p id="after">后</p>
+        </div>`;
+    });
+    const added = doc.querySelector('#added');
+    check(added && added.textContent === '添加内容', '缺失目标：内容应添加');
+    check(added.previousElementSibling.id === 'before' && added.nextElementSibling.id === 'after', '缺失目标：应添加在原位置');
+    check(!doc.querySelector('.mw-replace'), '缺失目标：声明应被移除');
+    passed++;
+  }
+
+  // 3. 多个匹配：每个匹配各得一份副本
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div class="items">
+          <span class="item">1</span><span class="item">2</span>
+        </div>
+        <div class="mw-replace" data-target=".item" hidden><b class="rep">R</b></div>`;
+    });
+    const reps = [...doc.querySelectorAll('.rep')];
+    check(doc.querySelectorAll('.item').length === 0, '多匹配：旧元素应全部替换');
+    check(reps.length === 2 && reps[0] !== reps[1], '多匹配：应生成两份独立副本');
+    check(reps.every(el => el.parentElement.classList.contains('items')), '多匹配：应保留各自父元素');
+    passed++;
+  }
+
+  // 4. 嵌套匹配：外层替换后跳过已脱离文档的内层
+  {
+    const { doc, warnings } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div class="nest" id="outer"><div class="nest" id="inner">内层</div></div>
+        <div class="mw-replace" data-target=".nest" hidden><span class="replaced">R</span></div>`;
+    });
+    check(doc.querySelectorAll('.replaced').length === 1, '嵌套匹配：只应替换外层一次');
+    check(!doc.querySelector('#outer') && !doc.querySelector('#inner'), '嵌套匹配：旧元素应消失');
+    check(warnings.length === 0, '嵌套匹配：不应有错误警告');
+    passed++;
+  }
+
+  // 5. 无效选择器：按缺失目标处理，添加内容并记录警告
+  {
+    const { doc, warnings } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div class="mw-parser-output">
+          <div class="mw-replace" data-target="[" hidden><i id="fallback">F</i></div>
+        </div>`;
+    });
+    check(doc.querySelector('#fallback') && doc.querySelector('#fallback').textContent === 'F', '无效选择器：应添加内容');
+    check(warnings.some(w => String(w).includes('选择器无效')), '无效选择器：应记录警告');
+    passed++;
+  }
+
+  // 6. 空选择器：按缺失目标处理
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div class="mw-parser-output">
+          <span id="anchor"></span>
+          <div class="mw-replace" data-target="" hidden><i id="added2">A</i></div>
+        </div>`;
+    });
+    const added = doc.querySelector('#added2');
+    check(added && added.previousElementSibling.id === 'anchor', '空选择器：应在声明位置添加内容');
+    passed++;
+  }
+
+  // 7. 内容为空：移除匹配元素
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <div id="gone">x</div>
+        <div class="mw-replace" data-target="#gone" hidden></div>`;
+    });
+    check(!doc.querySelector('#gone'), '空内容：匹配元素应被移除');
+    check(!doc.querySelector('.mw-replace'), '空内容：声明应被移除');
+    passed++;
+  }
+
+  // 8. 与 cleanup + rehead 同时启用：cleanup 保留的元素仍可被替换，缺失目标仍会添加
+  {
+    const { doc } = await runCase(doc => {
+      doc.body.innerHTML = `
+        <aside>导航</aside>
+        <div id="extra"><span id="keep">保留</span></div>
+        <div class="mw-parser-output">
+          <span class="mw-use-resource">{}</span>
+          <span class="mw-replace" data-target="#keep" hidden><b id="replaced-keep">替换保留区</b></span>
+          <span class="mw-replace" data-target="#none" hidden><i id="added3">新增</i></span>
+        </div>`;
+      const raw = doc.createElement('div');
+      raw.className = 'mw-rehead';
+      raw.textContent = '<title>合并标题</title><meta name="description" content="新描述">';
+      doc.body.appendChild(raw);
+      const marker = doc.querySelector('.mw-use-resource');
+      Object.assign(marker.dataset, { cleanup: 'true', rehead: 'true', clean: '#extra' });
+    });
+    check(!doc.querySelector('aside'), '组合：cleanup 应移除外壳');
+    check(doc.querySelector('#replaced-keep') && !doc.querySelector('#keep'), '组合：保留元素应能被替换');
+    check(doc.querySelector('#added3'), '组合：缺失目标应添加内容');
+    check(doc.title === '合并标题' && doc.querySelector('meta[name=description]').content === '新描述', '组合：rehead 应正常生效');
+    check(!doc.querySelector('.mw-replace'), '组合：声明应被移除');
+    check(!doc.querySelector('#cp-loading'), '组合：loading 应结束');
+    passed++;
+  }
+
+  result.textContent = 'PASS ' + passed + '/8';
+}
+
+main().catch(e => { result.textContent = 'FAIL ' + (e.stack || e); });
+</script>
+</html>

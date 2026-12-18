@@ -21,6 +21,9 @@
 <dt>原有标题或皮肤消失</dt>
 <dd><code>cleanup=true</code> 会清除旧 head 和正文外壳。如果只想注入标题或 CSS，保留 <code>rehead=true</code> 并关闭 cleanup。如果需要清理页面但保留原始标题，可加 <code>clean=head title</code> 并省略新的标题声明。</dd>
 
+<dt><nowiki>{{replace}}</nowiki> 没有替换元素</dt>
+<dd>先确认 <code>target=</code> 是有效的 CSS 选择器，且页面上确实存在匹配元素。没有匹配或选择器无效时会按“添加”处理：内容直接出现在原声明位置，并在控制台记录 <code>[libs] replace 选择器无效</code> 警告。若目标元素已被 cleanup 删除，请先用 <code>clean=</code> 保留它，或直接让 replace 处理保留区域。</dd>
+
 <dt>手机显示像缩小版桌面页面（约 980px 宽）</dt>
 <dd>先检查页面现有的 viewport。清理或注入后，Common.js 会补上缺失的 viewport。若旧设置不适合手机，可显式覆盖它。
 <pre>{{rehead

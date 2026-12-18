@@ -11,7 +11,7 @@ docs/
 ├── llms.txt                LLM/Agent 机器可读参考文档
 ├── guide/                  面向页面编辑者的教程
 │   ├── quickstart          快速开始
-│   ├── page-authoring      页面编写指南（{{libs}} / {{rehead}} 完整参考）
+│   ├── page-authoring      页面编写指南（{{libs}} / {{rehead}} / {{replace}} 完整参考）
 │   ├── templates           模板说明（Navbar / docs/layout 等）
 │   ├── agent-api           Agent 接口（通过浏览器会话提交编辑）
 │   └── troubleshooting     常见问题排查
@@ -90,4 +90,4 @@ await window.agentAPI.submit('Docs:guide/xxx', '页面内容…', '编辑摘要'
 ## 面向 Agent 的参考
 
 机器可读的完整参考文档在 `docs/llms.txt`（wiki 页面 `Docs:llms.txt`，`?action=raw` 可取纯文本）。
-涵盖：架构概述、{{libs}}/{{rehead}} 参数、Agent API 接口、上传顺序、常见错误排查。
+涵盖：架构概述、{{libs}}/{{rehead}}/{{replace}} 参数、Agent API 接口、上传顺序、常见错误排查。

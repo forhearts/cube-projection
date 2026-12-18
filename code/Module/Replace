@@ -1,0 +1,43 @@
+-- Module:Replace — 校验 {{replace}} 的选择器并输出转义后的 HTML 属性值
+-- 由 {{replace}} 调用：模板输出隐藏的 .mw-replace 声明，内容由 MediaWiki 正常解析；
+-- Common.js 读取声明，用内容替换匹配元素，或在没有匹配时原位展开内容。
+--
+-- 安全设计：
+--   - 从模板父帧读取 target / 位置参数 1，避免选择器经过模板参数二次拼接；
+--   - 只输出转义后的 CSS 选择器字符串，供模板放入 data-target 属性；
+--   - 选择器语法与空值由 Common.js 在浏览器端用 querySelectorAll 校验，
+--     无效或没有匹配时按“添加”处理。
+
+local p = {}
+
+local function esc(s)
+	return mw.text.encode(s, '<>&"\'')
+end
+
+-- 优先读取模板调用参数（frame:getParent()），
+-- 直接调用模块时回退到当前帧参数。
+local function getArgs(frame)
+	local parent = frame:getParent()
+	if parent and parent.args then
+		local a = parent.args
+		if a['target'] ~= nil or a['1'] ~= nil then
+			return a
+		end
+	end
+	return frame.args or {}
+end
+
+function p.main(frame)
+	local args = getArgs(frame)
+	local target = args['target']
+	if target == nil or target == '' then
+		target = args['1']
+	end
+	target = mw.text.trim(target or '')
+	if target == '' or #target > 500 then
+		return ''
+	end
+	return esc(target)
+end
+
+return p

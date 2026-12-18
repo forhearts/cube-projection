@@ -11,8 +11,8 @@ context: |
   目录结构：
   - code/            wiki 页面源码，本地路径 ↔ wiki 页面名一一对应（无文件后缀）
     - MediaWiki/*.js|css  → MediaWiki: 命名空间（Common.js 资源注入器、Fluid/Ink/Search/NavAccount/Console/Archive 等）
-    - Module/*        → 模块:（Lua / Scribunto：Libs、Rehead、Navbar、NavbarLight、NavAccount、DocsNav）
-    - Template/*      → 模板:（libs、rehead、Navbar、docs/layout、docs/end 等）
+    - Module/*        → 模块:（Lua / Scribunto：Libs、Rehead、Replace、Navbar、NavbarLight、NavAccount、DocsNav）
+    - Template/*      → 模板:（libs、rehead、replace、Navbar、docs/layout、docs/end 等）
     - File/*.svg      → 文件:（站点图标，Module 中按文件名引用）
     - Tool/、Test/、首页、论坛、观测档案库 → 对应主命名空间页面
   - _local/          本地专用（gitignore，不进仓库）：

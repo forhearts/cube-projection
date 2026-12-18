@@ -134,6 +134,32 @@
 Common.js 在清理后合并这些元素。插入之前还会过滤脚本等危险标签和事件属性。</span>
 </div>
 
+<h2 id="sec-replace"><nowiki>{{replace}}</nowiki> 模板</h2>
+
+<nowiki>{{replace}}</nowiki> 用 CSS 选择器替换页面元素；如果选择器没有匹配到元素，就把内容添加在声明所在位置。语法：
+
+<pre>{{replace
+|target=#old-box
+|content=&lt;div id="new-box"&gt;新内容&lt;/div&gt;
+}}</pre>
+
+; target
+: CSS 选择器（也可用第一个位置参数）。匹配到一个或多个元素时，每个匹配元素都会被替换成 content，多个匹配各得到一份独立内容副本。留空时直接添加内容。
+
+; content
+: 替换内容（也可用第二个位置参数），支持普通 wikitext 和 HTML，由 MediaWiki 正常解析与过滤。留空时匹配到的元素会被移除。
+
+如果选择器无效或匹配不到元素，不会报错中断页面，内容会直接展开在 <nowiki>{{replace}}</nowiki> 调用的位置，实现“没有该元素就添加”。替换在 cleanup 与 rehead 之后执行，因此可以替换通过 <code>clean=</code> 保留的元素。普通页面无需启用 <nowiki>{{libs}}</nowiki>。匹配多个元素时内容会复制多份；若内容含固定 <code>id</code> 建议改用 class 或只匹配单个元素。
+
+<pre>{{replace
+|target=#siteNotice
+|content=&lt;div class="notice"&gt;新公告&lt;/div&gt;
+}}</pre>
+
+<div class="alert alert-success my-4">
+<span><strong>实现说明</strong><br/><nowiki>{{replace}}</nowiki> 由 [[Module:Replace]]（Lua）校验选择器，内容由 MediaWiki 正常解析；Common.js 读取隐藏的 <code>.mw-replace</code> 声明并完成替换或原位添加。页面禁用 JavaScript 时声明保持隐藏，内容不会显示。</span>
+</div>
+
 <h2 id="sec-4">导航栏</h2>
 
 全站可复用导航栏由 <nowiki>{{Navbar}}</nowiki> 提供（daisyUI 实现，品牌、链接、搜索、下拉全部参数化）：

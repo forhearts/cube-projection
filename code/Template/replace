@@ -1,0 +1,25 @@
+<includeonly><div class="mw-replace" data-target="{{#invoke:Replace|main}}" hidden>{{{content|{{{2|}}}}}}</div></includeonly><noinclude>
+{{Documentation}}
+
+替换页面中匹配 CSS 选择器的元素；如果选择器没有匹配到任何元素，就把内容添加在声明所在位置。声明由 [[Module:Replace]] 校验选择器，[[MediaWiki:Common.js]] 在清理和 head 合并之后执行替换。
+
+== 用法 ==
+
+<pre>
+{{replace
+|target=#siteNotice
+|content=<div class="notice">新的公告内容</div>
+}}
+</pre>
+
+; target: CSS 选择器（也可用第一个位置参数）。匹配到一个或多个元素时，每个匹配元素都会被替换成 content；多个匹配各自得到一份内容副本。留空、无效或没有匹配时不报错，直接把内容加在声明位置。
+; content: 替换内容，支持普通 wikitext 和 HTML（也可用第二个位置参数），由 MediaWiki 正常解析与过滤。留空时匹配到的元素会被移除。
+
+== 说明 ==
+
+- 替换在 cleanup 与 rehead 之后执行，可替换清理后保留的元素（例如通过 <nowiki>{{libs|clean=...}}</nowiki> 保留的区域）。
+- 页面不必启用 <nowiki>{{libs}}</nowiki>；Common.js 在普通页面上也会处理 <nowiki>{{replace}}</nowiki> 声明。
+- 匹配多个元素时，每个匹配都会得到一份内容副本。若内容包含固定 <code>id</code> 会产生重复 id，建议使用 class 或只匹配单个元素。
+- 页面禁用 JavaScript 时声明保持隐藏，内容不会显示。
+- 模板参数中如内容含竖线，按 MediaWiki 规则使用 <code>{{!}}</code> 转义。
+</noinclude>

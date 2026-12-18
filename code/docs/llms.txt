@@ -56,24 +56,28 @@ Path-to-wiki-page mapping examples:
 
 ### Resource Loading Pipeline
 
-Pages declare frontend dependencies via `{{libs}}` and `{{rehead}}` templates.
+Pages declare frontend dependencies via `{{libs}}`, customize head via `{{rehead}}`,
+and replace or add page elements via `{{replace}}`.
 
 ```
 {{rehead|title=…|style=…|meta=…|icon=…}}
 {{libs|js=tailwind|css=daisyui|daisyui=navbar,card|cleanup=true|rehead=true}}
+{{replace|target=#old-box|content=<div id="new-box">New content</div>}}
 ```
 
 Execution order:
 1. `Module:Libs` (Lua, server-side): resolves library names → CDN URLs → JSON
 2. `Module:Rehead` (Lua, server-side): validates head params → HTML string
-3. `MediaWiki:Common.js` (browser) reads the resource JSON and first head declaration,
-   runs optional cleanup, merges declared head elements, then loads libraries.
+3. `Module:Replace` (Lua, server-side): validates selector → escaped `data-target`
+4. `MediaWiki:Common.js` (browser) reads the resource JSON and first head declaration,
+   runs optional cleanup, merges declared head elements, applies `{{replace}}`
+   declarations, then loads libraries.
 
 ### Key Principle: Lua-first
 
-URL generation, HTML generation, and security validation all happen in Lua
-modules. Common.js only does what must happen in the browser: DOM injection,
-cleanup, rehead.
+URL generation, HTML generation, selector validation, and security validation all
+happen in Lua modules. Common.js only does what must happen in the browser: DOM
+injection, cleanup, rehead, element replacement.
 
 ### Namespaces Used
 
@@ -178,6 +182,37 @@ Parameters:
 
 Security: Module:Rehead validates all inputs server-side. Common.js runs a
 second sanitization pass (removes script/iframe/object/embed, strips on* attrs).
+
+---
+
+## {{replace}} Template
+
+**File:** `code/Template/replace`
+**Wiki page:** `模板:replace`
+
+Replaces elements matching a CSS selector with the provided content. If no element
+matches, adds the content at the template's position. Works on any page that loads
+Common.js; `{{libs}}` is optional.
+
+```
+{{replace
+|target=#siteNotice
+|content=<div class="notice">Announcement</div>
+}}
+```
+
+Parameters:
+- `target`: CSS selector (or first positional arg). Every matching element is
+  replaced; multiple matches each receive a copy of the content. Empty, invalid,
+  or unmatched selectors fall back to adding the content in place.
+- `content`: replacement wikitext/HTML (or second positional arg), parsed and
+  sanitized by MediaWiki. Empty content removes matched elements. When multiple
+  elements match, each gets a copy; avoid fixed `id` values in content in that case.
+
+Runs after cleanup and rehead, so it can replace elements preserved by `clean=`.
+Common.js logs `[libs] replace 选择器无效` for invalid selectors and still adds
+the content at the declaration position. With JavaScript disabled, the declaration
+stays hidden and nothing is shown.
 
 ---
 
@@ -372,6 +407,18 @@ reference other CDNs in rehead style= url() or icon=.
 </div>
 ```
 
+### Element replacement
+
+```mediawiki
+{{replace
+|target=#old-box
+|content=<div id="new-box">New content</div>
+}}
+```
+
+If `#old-box` exists, every match is replaced with the content. If it does not
+exist, the content is added where the template is placed.
+
 ### Documentation page
 
 ```mediawiki
@@ -410,6 +457,7 @@ Full list: https://daisyui.com/docs/cdn/
 |-----------------|------------------|--------------------|--------------------------------------|
 | Module:Libs     | p.build(frame)   | {{libs}}           | Resolve lib names → CDN URLs → JSON  |
 | Module:Rehead   | p.main(frame)    | {{rehead}}         | Validate head params → HTML string   |
+| Module:Replace  | p.main(frame)    | {{replace}}        | Validate selector → escaped data-target |
 | Module:Navbar   | p.main(frame)    | {{Navbar}}         | Render daisyUI navbar                |
 | Module:NavbarLight | p.main(frame) | NavbarLight.js     | Minimal navbar (no daisyUI)          |
 | Module:DocsNav  | p.sidebar(frame) | {{docs/layout}}    | Render docs sidebar from navigation  |
@@ -423,6 +471,7 @@ Full list: https://daisyui.com/docs/cdn/
 |------------------------------------|-------------------------------------------|-----------------------------------------------|
 | Page blank after load              | cleanup=true, no content in .mw-parser-output | Add visible content; check console for [libs] errors |
 | Tab title unchanged                | rehead=true missing or {{rehead}} missing | Add both; set title= in {{rehead}}            |
+| Element not replaced               | Selector invalid or no match (content added at declaration) | Check target= and console `[libs] replace 选择器无效`; preserve target with clean= if cleanup removed it |
 | Mobile renders at ~980px           | Missing or unsuitable viewport            | Check the final viewport and override via meta= with rehead=true |
 | daisyUI component has no style     | Component not in daisyui= param           | Add component name to daisyui=                |
 | Tailwind classes not working       | js=tailwind not loaded                    | Add js=tailwind to {{libs}}                   |

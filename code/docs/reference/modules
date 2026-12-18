@@ -40,6 +40,16 @@
 <dd>浏览器端按标题、字符集、meta 标识或图标媒体条件覆盖冲突项。只有最终 head 中缺少 viewport 时，Common.js 才补上 <code>width=device-width, initial-scale=1</code>。</dd>
 </dl>
 
+<h2 id="sec-replace">Module:Replace</h2>
+
+<p>[[模板:replace]] 调用本模块，校验选择器并输出转义后的 HTML 属性值。选择器实际匹配、元素替换与无匹配时的原位添加由 <code>MediaWiki:Common.js</code> 在浏览器端完成。</p>
+
+<dl>
+<dt><code>p.main(frame)</code></dt>
+<dd>从模板调用参数读取 <code>target=</code>（或位置参数 <code>1</code>），去除首尾空白并限制长度不超过 500 字符，返回转义后的选择器字符串，供模板写入 <code>data-target</code>。空值时返回空字符串，由浏览器端按“添加”处理。</dd>
+<dd>替换内容不经过本模块输出，而是由模板直接交给 MediaWiki 解析与过滤。Common.js 在 cleanup 和 rehead 之后处理：匹配则替换全部匹配元素，选择器无效或没有匹配则在声明位置添加内容。</dd>
+</dl>
+
 <h2 id="sec-navbar">Module:Navbar</h2>
 
 <p>渲染全站通用导航栏（daisyUI <code>navbar</code>），由 <code>{{Navbar}}</code> 调用。</p>
