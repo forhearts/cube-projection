@@ -35,8 +35,9 @@
 <tr><td><code>milligram</code></td><td>Milligram 1.4（极简 CSS 框架）</td><td>jsdelivr</td></tr>
 </table>
 
-<p>[[论坛]]使用 <code><nowiki>{{libs|css=forum|js=forum|cleanup=true|rehead=true}}</nowiki></code>。DPLforum 只列出「论坛:」空间（110）中属于「讨论」分类的话题，每页 20 条，按发帖时间倒序。评论数暂不可用时，不显示回复数与「未回复」筛选。</p>
-<p>InputBox 将[[模板:论坛预载]]带入原生编辑器，保存后才发布。若话题未收录，可从[[特殊:所有页面/论坛:|论坛全部页面]]找回，检查正文末尾是否保留 <code><nowiki>{{论坛页尾}}</nowiki></code>。该模板负责归类、返回链接和 Comments 回复区，单帖只加载论坛 CSS，不清理皮肤。</p>
+<p>从[[论坛]]选择版块发帖：[[方圆学会]]交流研究成果与作品写法，[[方圆桌会]]讨论网站事务，[[方圆茶会]]用于日常闲聊。总览和版块共用[[模板:论坛版块]]，通过 <code><nowiki>{{libs|css=forum|js=forum|cleanup=true|rehead=true}}</nowiki></code> 加载资源。</p>
+<p>DPLforum 在「论坛:」空间（110）按「讨论」分类列出最新话题。版块另要求对应分类，如「论坛/方圆学会」，按发帖时间倒序，每页 20 条。评论数暂不可用时，不显示回复数与「未回复」筛选。</p>
+<p>InputBox 将版块名传入[[模板:论坛预载]]，保存后才发布。所有版块共用话题标题。若话题未收录，可从[[特殊:所有页面/论坛:|论坛全部页面]]找回，检查末尾的 <code><nowiki>{{论坛页尾|方圆学会}}</nowiki></code>。改为相应版块名即可移动话题，无参数或名称有误时仅在总览收录。[[模板:论坛页尾]]提供分类、返回链接和 Comments 回复区，单帖只加载论坛 CSS，不清理皮肤。</p>
 
 <h2 id="sec-3">daisyUI 组件清单</h2>
 

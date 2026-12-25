@@ -40,7 +40,29 @@ body:has(#cp-forum) { margin: 0; background: #f6f7fb; }
 #cp-forum .fp-kicker { color: #bfc9ff; font: 600 12px/1.5 ui-monospace, monospace; letter-spacing: .19em; }
 #cp-forum h1 { color: inherit; font-size: clamp(32px, 4vw, 43px); line-height: 1.3; margin: 7px 0 9px; letter-spacing: .04em; }
 #cp-forum .fp-intro { max-width: min(570px, 68%); }
+#cp-forum .fp-kicker a { color: inherit; font: 600 14px/1.5 system-ui, sans-serif; letter-spacing: .04em; }
 #cp-forum .fp-intro p { color: #dce1fa; }
+#fp-sections { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin-top: 24px; scroll-margin: 20px; }
+#fp-sections .fp-section {
+	position: relative; display: grid; align-content: center; padding: 19px 16px 19px 84px;
+	border: 1px solid var(--line); border-radius: 18px; background: white;
+}
+#fp-sections .fp-study { --tone: #5352b6; --tint: #efefff; }
+#fp-sections .fp-table { --tone: #146d74; --tint: #e5f6f4; }
+#fp-sections .fp-tea { --tone: #a15029; --tint: #fff1e4; }
+#fp-sections .fp-section a { color: var(--ink); font-size: 19px; font-weight: 750; }
+#fp-sections .fp-section span { color: var(--muted); font-size: 14px; }
+#fp-sections a[href]::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
+#fp-sections .fp-section:has(a[href]):hover, #fp-sections .fp-section:has(.mw-selflink) { border-color: var(--tone); }
+#fp-sections .fp-section:has(.mw-selflink) { background: var(--tint); box-shadow: inset 0 0 0 1px var(--tone); }
+#fp-sections .fp-section :is(a:hover,.mw-selflink) { color: var(--tone); text-decoration: none; }
+/* 三枚版块图形：轨道、圆桌和茶杯。 */
+#fp-sections .fp-section::before, #fp-sections .fp-section::after { content: ""; position: absolute; top: 50%; color: var(--tone); pointer-events: none; }
+#fp-sections .fp-section::before { left: 20px; margin-top: -24px; width: 48px; height: 48px; border-radius: 50%; background: var(--tint); }
+#fp-sections .fp-section::after { left: 44px; transform: translate(-50%,-50%); border: 2px solid; }
+#fp-sections .fp-study::after { width: 30px; height: 14px; border-radius: 50%; transform: translate(-50%,-50%) rotate(-38deg); background: radial-gradient(circle, currentColor 4px, transparent 4.5px); }
+#fp-sections .fp-table::after { width: 17px; height: 17px; border-radius: 50%; outline: 3px dotted; outline-offset: 3px; }
+#fp-sections .fp-tea::after { width: 21px; height: 15px; margin-left: -2px; border-radius: 2px 2px 9px 9px; box-shadow: 6px -2px 0 -4px var(--tint), 7px -2px 0 -3px currentColor, 0 6px 0 -5px currentColor; }
 /* 轨道和星体均为静态装饰，无额外图片或动画依赖。 */
 #cp-forum .fp-sky { position: absolute; inset: 0 0 0 64%; z-index: -1; pointer-events: none; }
 #cp-forum .fp-orbit, #cp-forum .fp-planet { position: absolute; top: 50%; left: 49%; border-radius: 50%; }
@@ -101,6 +123,13 @@ body:has(#cp-forum) { margin: 0; background: #f6f7fb; }
 .fp-replies .fp-replies-head { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 1em; }
 .fp-replies .fp-replies-head strong { font-size: 1.3em; }
 .fp-replies :is(textarea, .comments-body) { box-sizing: border-box; max-width: 100%; }
+@media (max-width: 950px) {
+	#fp-sections { gap: 12px; }
+	#fp-sections .fp-section { padding: 14px 12px 14px 65px; }
+	#fp-sections .fp-section::before { left: 9px; }
+	#fp-sections .fp-section::after { left: 33px; }
+	#fp-sections .fp-section span { font-size: 13px; }
+}
 @media (max-width: 850px) {
 	#cp-forum .fp-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 	#cp-forum .fp-hero { padding: 30px; }
@@ -116,6 +145,12 @@ body:has(#cp-forum) { margin: 0; background: #f6f7fb; }
 	#cp-forum .fp-intro p { margin-top: 19px; font-size: 14px; }
 	#fp-compose .createbox { flex-direction: column; }
 	#fp-compose input { width: 100%; }
+	#fp-sections { grid-template-columns: minmax(0,1fr); gap: 8px; margin-top: 16px; }
+	#fp-sections .fp-section { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 54px; border-radius: 14px; min-height: 58px; }
+	#fp-sections .fp-section::before { width: 36px; height: 36px; margin-top: -18px; }
+	#fp-sections .fp-section::after { left: 27px; }
+	#fp-sections .fp-study::after { width: 26px; height: 13px; }
+	#fp-sections .fp-section a { font-size: 16px; flex-shrink: 0; }
 	#cp-forum .fp-columns { padding-top: 16px; }
 	#cp-forum .fp-board, #cp-forum .fp-guide { padding: 18px; }
 	#cp-forum .fp-threads tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title title replies" "author date date"; gap: 7px; }

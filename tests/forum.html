@@ -13,7 +13,8 @@ function check(ok, label) {
   passed++;
 }
 
-async function fixture(count, { previous = false, counts, width = 320 } = {}) {
+const sections = ['方圆学会', '方圆桌会', '方圆茶会'];
+async function fixture(count, { previous = false, counts, width = 320, section = sections[0] } = {}) {
   const frame = document.createElement('iframe');
   frame.width = width;
   frame.height = 800;
@@ -27,11 +28,16 @@ async function fixture(count, { previous = false, counts, width = 320 } = {}) {
     <td class="forum_title"><a href="#${i}">${i ? '交流 ' + i : '主题' + 'long'.repeat(32)}</a></td>
     <td class="forum_author"><a href="#author">${i ? '发起者' : 'Observer'}</a></td></tr>`);
   doc.body.innerHTML = `<div id="cp-forum"><div class="fp-wrap">
-    <div class="fp-hero"><div class="fp-intro"><div id="fp-compose">
+    <div class="fp-hero"><div class="fp-intro"><h1>${section || '观测者论坛'}</h1>
+    ${section ? `<div id="fp-compose">
     <form class="createbox"><input type="hidden" name="prefix" value="论坛:">
       <input type="hidden" name="preload" value="模板:论坛预载">
+      <input type="hidden" name="preloadparams[]" value="${section}">
       <div class="cdx-text-input"><input name="title" size="50" required></div>
-      <input type="submit" name="create" value="发起讨论"></form></div></div></div>
+      <input type="submit" name="create" value="发起讨论"></form></div>` : ''}</div></div>
+    <div id="fp-sections">${sections.map((name, i) => `<div class="fp-section fp-${['study','table','tea'][i]}">
+      <a ${name === section ? 'class="mw-selflink selflink"' : 'href="#' + i + '"'}>${name}</a>
+      <span>${['研究成果与作品写法','网站事务与建议','日常闲聊与趣事'][i]}</span></div>`).join('')}</div>
     <div class="fp-columns"><div class="fp-board"><div id="fp-tools"></div>
       <table class="fp-threads">${rows.join('')}</table><div class="fp-empty">这里还没有话题</div>
       <div class="fp-pages"><span>${previous ? '<a href="#prev">上一页</a>' : ''}</span>
@@ -69,7 +75,7 @@ async function fixture(count, { previous = false, counts, width = 320 } = {}) {
     doc.head.append(asset);
   })));
   const form = $('form');
-  form.addEventListener('submit', e => {
+  form?.addEventListener('submit', e => {
     if (!e.defaultPrevented) calls.submits.push(Object.fromEntries(new FormData(form, e.submitter)));
     e.preventDefault();
   });
@@ -111,7 +117,18 @@ async function main() {
   await submit(' Forum: 新话题 ');
   const sent = calls.submits[0];
   check(calls.submits.length === 1 && sent.prefix + sent.title === '论坛:新话题' && sent.preload === '模板:论坛预载' && sent.create === '发起讨论', '保留原生 InputBox 参数');
+  check(sent['preloadparams[]'] === '方圆学会', '标题检查后保留当前版块');
   board.remove();
+  for (const [i, section] of sections.entries()) {
+    const f = await fixture(0, {section, width: [320, 700, 1280][i]});
+    check(f.visible('.fp-section a[href]').length === 2 && f.$('.mw-selflink').textContent === section, '显示当前版块与其他两个入口');
+    await f.submit('讨论');
+    check(f.calls.submits[0]['preloadparams[]'] === section, '传递版块：' + section);
+    f.remove();
+  }
+  const feed = await fixture(2, {section: null});
+  check(!feed.$('form') && feed.visible('.fp-section a[href]').length === 3 && feed.visible('.fp-count').length === 2, '总览显示三个入口与话题，无未分版表单');
+  feed.remove();
   for (const counts of [null, '0|?', '0']) {
     const f = await fixture(2, {counts, width: 1200});
     check(f.visible('tr').length === 2 && !f.visible('.fp-count, #fp-tools button, .fp-pages').length && f.visible('#fp-tools input').length, '计数不可用仍可阅读和搜索');

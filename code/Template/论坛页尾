@@ -1,8 +1,11 @@
 <includeonly>{{#ifeq:{{NAMESPACENUMBER}}|110|
 {{libs|css=forum}}
 <div class="fp-replies">
-<div class="fp-replies-head"><strong>参与讨论</strong><span>[[论坛|返回观测者论坛 →]]</span></div>
+<div class="fp-replies-head"><strong>参与讨论</strong><span>{{#switch:{{{1|}}}
+|方圆学会|方圆桌会|方圆茶会=[[{{{1}}}|返回{{{1}}} →]][[分类:论坛/{{{1}}}]]
+|#default=[[论坛|返回观测者论坛 →]]
+}}</span></div>
 <comments />
 </div>
 [[分类:讨论]]
-}}</includeonly><noinclude>在论坛话题正文末尾保留 <code><nowiki>{{论坛页尾}}</nowiki></code>，即可加入[[论坛]]的讨论列表并启用评论。仅在论坛命名空间生效。</noinclude>
+}}</includeonly><noinclude>话题末尾使用 <code><nowiki>{{论坛页尾|方圆学会}}</nowiki></code>。可选[[方圆学会]]、[[方圆桌会]]或[[方圆茶会]]，改名即可调整版块。仅在论坛命名空间生效，无参数或无法识别时只加入[[论坛]]总览，仍可评论。</noinclude>

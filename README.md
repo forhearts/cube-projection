@@ -15,7 +15,7 @@
 │   ├── File/              → 文件:*        站点图标（SVG）
 │   ├── docs/              → Docs:*        编写指南（索引见 code/docs/README.md）
 │   ├── Tool/ Test/        → 对应页面
-│   └── 首页 论坛 观测档案库
+│   └── 首页 观测档案库 论坛 方圆学会 方圆桌会 方圆茶会
 ├── openspec/              OpenSpec 规格与变更
 └── _local/                本地专用（gitignore）：世界观设定、设计大纲、静态原型、页面快照
 ```
