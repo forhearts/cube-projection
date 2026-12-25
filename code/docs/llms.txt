@@ -38,7 +38,8 @@ code/                      Local source files; paths map 1:1 to wiki pages
   File/*.svg               文件: namespace (site icons)
   Tool/                    Tool: namespace (utility pages, AI接口)
   docs/                    Docs: namespace (this documentation)
-  首页  观测档案库  论坛  方圆学会  方圆桌会  方圆茶会  Main namespace pages
+  Forum/                   论坛: namespace (overview and boards only, not user posts)
+  首页  观测档案库             Main namespace pages
 _local/                    Local-only, not in repo (snapshots, worldbuilding)
 openspec/                  OpenSpec change management
 ```
@@ -49,6 +50,7 @@ Path-to-wiki-page mapping examples:
 - `code/MediaWiki/Common.js`    → `MediaWiki:Common.js`
 - `code/docs/guide/quickstart`  → `Docs:guide/quickstart`
 - `code/Tool/AI接口`             → `Tool:AI接口`
+- `code/Forum/首页`             → `论坛:首页`
 
 ---
 
@@ -144,14 +146,18 @@ Registered CSS libraries:
 
 ## 观测者论坛 (community forum)
 
-- 首页 → [论坛](https://cubeprojection.miraheze.org/论坛) is a combined feed. Choose one of
-  three independent main-space boards to post: [方圆学会](https://cubeprojection.miraheze.org/方圆学会)
-  (研究成果 and writing techniques), [方圆桌会](https://cubeprojection.miraheze.org/方圆桌会)
-  (site affairs), [方圆茶会](https://cubeprojection.miraheze.org/方圆茶会) (casual chat).
-  Each `code/<page name>` transcludes `模板:论坛版块`, which uses PAGENAME to select the view.
+- The site 首页 links to [论坛:首页](https://cubeprojection.miraheze.org/论坛:首页), the combined feed.
+  Post from [方圆学会](https://cubeprojection.miraheze.org/论坛:方圆学会) (研究成果 and writing techniques),
+  [方圆桌会](https://cubeprojection.miraheze.org/论坛:方圆桌会) (site affairs) or
+  [方圆茶会](https://cubeprojection.miraheze.org/论坛:方圆茶会) (casual chat).
+  These four `code/Forum/<name>` pages transclude `模板:论坛版块`. Use FULLPAGENAME for
+  the overview check and FULLPAGENAMEE for login returnto; use PAGENAME for board
+  names only. Link to the full titles: there are no main-space redirects.
   `{{libs|css=forum|js=forum|cleanup=true|rehead=true}}` loads `MediaWiki:Forum.css`
   and `MediaWiki:Forum.js` via Module:Libs. WikiTextLoggedInOut switches between login and InputBox.
 - All boards share the same unique `论坛:标题` topic names (Forum, 110, **not** 论坛讨论: 111).
+  The overview and boards reserve their titles but have no 分类:讨论. Forum.js checks
+  for 模板:论坛版块 when a title is taken. Tool:搜索 can filter by 论坛 (110).
   InputBox uses prefix `论坛:`, preload `模板:论坛预载` and `preloadparams[]=<board name>`
   to fill $1 in the native editor. Only saving publishes. Keep the signature split
   across includeonly tags so the preload template editor does not sign it.

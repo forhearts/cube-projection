@@ -15,7 +15,8 @@
 │   ├── File/              → 文件:*        站点图标（SVG）
 │   ├── docs/              → Docs:*        编写指南（索引见 code/docs/README.md）
 │   ├── Tool/ Test/        → 对应页面
-│   └── 首页 观测档案库 论坛 方圆学会 方圆桌会 方圆茶会
+│   ├── Forum/             → 论坛:*（总览和三个版块，不收录用户话题）
+│   └── 首页 观测档案库
 ├── openspec/              OpenSpec 规格与变更
 └── _local/                本地专用（gitignore）：世界观设定、设计大纲、静态原型、页面快照
 ```
@@ -30,6 +31,8 @@
 | `code/File/icon-logo.svg` | `文件:Icon-logo.svg` |
 | `code/docs/guide/page-authoring` | `Docs:guide/page-authoring` |
 | `code/首页` | `首页` |
+| `code/Forum/首页` | `论坛:首页` |
+| `code/Forum/方圆学会` | `论坛:方圆学会` |
 
 ## 架构要点
 

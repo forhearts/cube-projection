@@ -55,7 +55,8 @@
 				}
 				var result = await new mw.Api().get( {
 					action: "query", formatversion: 2, titles: title.getPrefixedText(),
-					prop: "info", intestactions: "create|edit", intestactionsdetail: "boolean"
+					prop: "info|templates", tltemplates: "模板:论坛版块",
+					intestactions: "create|edit", intestactionsdetail: "boolean"
 				} );
 				if ( field.value !== original ) {
 					return;
@@ -64,9 +65,10 @@
 				if ( page.invalid || page.ns !== 110 ) {
 					status.textContent = "标题无效，请换一个标题。";
 				} else if ( !page.missing ) {
-					var link = element( "a", "查看已有话题 →" );
+					var isEntrance = page.templates && page.templates.length;
+					var link = element( "a", isEntrance ? "前往论坛入口 →" : "查看已有话题 →" );
 					link.href = mw.util.getUrl( page.title );
-					status.textContent = "这个标题已有人使用。";
+					status.textContent = isEntrance ? "这是论坛入口的名称，请换一个标题。" : "这个标题已有人使用。";
 					status.appendChild( link );
 				} else if ( page.actions.create !== true || page.actions.edit !== true ) {
 					status.textContent = "当前账户无权创建此话题。";

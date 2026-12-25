@@ -1,5 +1,5 @@
 <includeonly>{{rehead
-|title={{#ifeq:{{PAGENAME}}|论坛|观测者论坛|{{PAGENAME}} - 观测者论坛}} - 方之投影
+|title={{#ifeq:{{FULLPAGENAME}}|论坛:首页|观测者论坛|{{PAGENAME}} - 观测者论坛}} - 方之投影
 |icon=light:{{filepath:Favicon-light.svg}}
 dark:{{filepath:Favicon-dark.svg}}
 }}
@@ -13,15 +13,15 @@ dark:{{filepath:Favicon-dark.svg}}
 <div class="fp-hero">
 <div class="fp-sky" aria-hidden="true"><span class="fp-orbit"></span><span class="fp-orbit"></span><span class="fp-orbit"></span><span class="fp-planet"></span></div>
 <div class="fp-intro">
-<div class="fp-kicker">{{#ifeq:{{PAGENAME}}|论坛|COMMUNITY FORUM|[[论坛|← 观测者论坛]]}}</div>
-<h1>{{#ifeq:{{PAGENAME}}|论坛|观测者论坛|{{PAGENAME}}}}</h1>
+<div class="fp-kicker">{{#ifeq:{{FULLPAGENAME}}|论坛:首页|COMMUNITY FORUM|[[论坛:首页|← 观测者论坛]]}}</div>
+<h1>{{#ifeq:{{FULLPAGENAME}}|论坛:首页|观测者论坛|{{PAGENAME}}}}</h1>
 <p>{{#switch:{{PAGENAME}}
 |方圆学会=分享研究成果，聊聊作品里的叙事、人物和写法。
 |方圆桌会=讨论网站事务，提出改进建议，或反馈使用中遇到的问题。
 |方圆茶会=来喝杯茶吧。聊聊近况，分享趣事，认识其他观测者。
 |#default=想和其他观测者聊点什么？选择一个版块，发起讨论。
 }}</p>
-{{#ifeq:{{PAGENAME}}|论坛||
+{{#ifeq:{{FULLPAGENAME}}|论坛:首页||
 <div id="fp-compose">
 <loggedin>{{#tag:inputbox|type=create
 prefix=论坛:
@@ -30,23 +30,23 @@ preloadparams[]={{PAGENAME}}
 placeholder=输入话题标题
 buttonlabel=发起讨论
 break=no}}</loggedin>
-<loggedout><span class="fp-login">[{{fullurl:Special:UserLogin|returnto={{PAGENAMEE}}}} 登录后发起讨论]</span></loggedout>
+<loggedout><span class="fp-login">[{{fullurl:Special:UserLogin|returnto={{FULLPAGENAMEE}}}} 登录后发起讨论]</span></loggedout>
 </div>
 }}
 </div>
 </div>
 <div id="fp-sections" role="navigation" aria-label="论坛版块">
-<div class="fp-section fp-study">[[方圆学会]]<span>研究成果与作品写法</span></div>
-<div class="fp-section fp-table">[[方圆桌会]]<span>网站事务与建议</span></div>
-<div class="fp-section fp-tea">[[方圆茶会]]<span>日常闲聊与趣事</span></div>
+<div class="fp-section fp-study">[[论坛:方圆学会|方圆学会]]<span>研究成果与作品写法</span></div>
+<div class="fp-section fp-table">[[论坛:方圆桌会|方圆桌会]]<span>网站事务与建议</span></div>
+<div class="fp-section fp-tea">[[论坛:方圆茶会|方圆茶会]]<span>日常闲聊与趣事</span></div>
 </div>
 <div class="fp-columns">
 <div class="fp-board">
-<div class="fp-heading"><h2>{{#ifeq:{{PAGENAME}}|论坛|最新话题|本版话题}}</h2><span>按发帖时间排序</span></div>
+<div class="fp-heading"><h2>{{#ifeq:{{FULLPAGENAME}}|论坛:首页|最新话题|本版话题}}</h2><span>按发帖时间排序</span></div>
 <div id="fp-tools"></div>
 <table class="fp-threads" aria-label="本页话题">{{#tag:forum|namespace=110
 category=讨论
-{{#ifeq:{{PAGENAME}}|论坛||category=论坛/{{PAGENAME}}}}
+{{#ifeq:{{FULLPAGENAME}}|论坛:首页||category=论坛/{{PAGENAME}}}}
 ordermethod=created
 order=descending
 mode=table
@@ -61,7 +61,7 @@ count=21}}</table>
 <div class="fp-bubbles" aria-hidden="true"></div>
 <strong>这里还没有话题</strong>
 <p>从一个问题开始，邀请其他观测者一起讨论。</p>
-{{#ifeq:{{PAGENAME}}|论坛|[[#fp-sections|选择版块 ↑]]|[[#fp-compose|发起第一个话题 ↑]]}}
+{{#ifeq:{{FULLPAGENAME}}|论坛:首页|[[#fp-sections|选择版块 ↑]]|[[#fp-compose|发起第一个话题 ↑]]}}
 </div>
 <div class="fp-pages"><span>{{#forumlink:20|-1|← 上一页}}</span><span>{{#forumlink:20|+1|下一页 →}}</span></div>
 </div>
@@ -76,4 +76,4 @@ count=21}}</table>
 </div>
 </div>
 </div>
-</div></includeonly><noinclude>供[[论坛]]、[[方圆学会]]、[[方圆桌会]]、[[方圆茶会]]使用。页面名决定列表范围、预载参数和登录后的返回地址。总览只提供版块入口与最新话题。</noinclude>
+</div></includeonly><noinclude>供[[论坛:首页|论坛总览]]、[[论坛:方圆学会|方圆学会]]、[[论坛:方圆桌会|方圆桌会]]、[[论坛:方圆茶会|方圆茶会]]使用。完整页面名用于判断总览和登录回跳，短版块名用于分类与预载。总览只提供版块入口与最新话题。</noinclude>

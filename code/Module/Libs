@@ -45,7 +45,7 @@ local LIBRARIES = {
 		},
 		forum = {
 			page = 'MediaWiki:Forum.js',
-			version = '1',
+			version = '2',
 			depends = {}
 		},
 		archive = {
@@ -63,7 +63,7 @@ local LIBRARIES = {
 		search = {
 			-- 站内页面：搜索（MediaWiki:Search.js，action=raw 输出）
 			page = 'MediaWiki:Search.js',
-			version = '1',
+			version = '2',
 			depends = {}
 		},
 		ink = {
