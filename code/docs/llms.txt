@@ -127,16 +127,37 @@ Registered JS libraries (Module:Libs):
 - `stimulus` — Stimulus 3 (ES module, exposed as window.Stimulus)
 - `htmx` — htmx 2.0.4, hypermedia-driven AJAX/SSE/WebSocket via `data-hx-*` attributes (plain `hx-*` is stripped by MediaWiki's Sanitizer), exposed as window.htmx
 - `datastar` — Datastar v1.0.5 (self-initializing ES module). MediaWiki strips attribute names that contain a colon, so the official `data-on:click` does NOT work here; bind events with `data-init="el.onclick = function(){ $count++ }"` instead. `data-signals`, `data-text` and `data-show` work as documented (verified live on Test:库测试)
+- `forum` — 观测者论坛 title/permission checks, current-page filtering and comment counts
 - `archive` — 观测档案库 viewer (fetch categories, search, filter, sort)
 - `navaccount` — Navbar account item (login state detection)
 - `agentapi` — Agent API (exposes window.agentAPI.submit)
 
 Registered CSS libraries:
+- `forum` — responsive forum index and topic footer (site-local)
 - `daisyui` — daisyUI 5, on-demand via jsdelivr combine
 - `animate` — Animate.css 4
 - `bootstrap` — Bootstrap 5 CSS
 - `bulma` — Bulma 1.0
 - `milligram` — Milligram 1.4
+
+---
+
+## 观测者论坛 (community forum)
+
+- Entry: 首页 → [论坛](https://cubeprojection.miraheze.org/论坛) (main namespace, `code/论坛`).
+  `{{libs|css=forum|js=forum|cleanup=true|rehead=true}}` loads `MediaWiki:Forum.css`
+  and `MediaWiki:Forum.js` through Module:Libs. WikiTextLoggedInOut switches between login and InputBox.
+- Topics are separate `论坛:标题` pages (Forum, namespace 110, **not** 论坛讨论: 111).
+  InputBox opens the native editor with prefix `论坛:` and preload `模板:论坛预载`.
+  Only saving publishes. The template splits the signature across includeonly tags
+  to prevent the template editor's signature being saved in the preload.
+- Keep `{{论坛页尾}}` at the end of each topic. In namespace 110 only, it adds
+  分类:讨论, a return link, Comments replies, and forum CSS without cleanup.
+  Restore a missing footer via `特殊:所有页面/论坛:`. Never commit user topics to Git.
+- DPLforum lists the newest 20 topics by creation time, not last reply, with one
+  lookahead row for #forumlink pagination. Search and 未回复 filter the current page.
+  One expandtemplates call reads NUMBEROFCOMMENTSPAGE counts. Unknown counts hide
+  the filter and badges, not the topic links. Replies use Comments, not page edits.
 
 ---
 
@@ -387,7 +408,7 @@ MediaWiki's Sanitizer strips these at save time (cannot be bypassed):
 - `<svg>` in wikitext → upload as File:, embed via [[File:|link=]]
 
 CSP: Miraheze only allows external resources from whitelisted domains.
-All libraries in Module:Libs use jsdelivr CDN (whitelisted). Do not
+Third-party libraries in Module:Libs use jsdelivr CDN; site scripts and CSS use action=raw. Do not
 reference other CDNs in rehead style= url() or icon=.
 
 ---

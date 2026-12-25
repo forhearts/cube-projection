@@ -1,0 +1,129 @@
+/* MediaWiki:Forum.css — 列表使用自有布局；单帖只装饰页尾，保留原生皮肤。 */
+body:has(#cp-forum) { margin: 0; background: #f6f7fb; }
+#cp-forum {
+	--ink: #1b2540;
+	--muted: #626e85;
+	--line: #e1e5ef;
+	--accent: #4b49b7;
+	font: 15px/1.65 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+	color: var(--ink);
+	min-height: 100vh;
+	background: #f6f7fb;
+	overflow-wrap: anywhere;
+}
+#cp-forum *, #cp-forum *::before, #cp-forum *::after { box-sizing: border-box; }
+#cp-forum [hidden], #cp-forum .fp-threads tr[hidden] { display: none; }
+#cp-forum :is(h1,h2,p,ol) { margin: 0; padding: 0; border: 0; font-family: inherit; }
+#cp-forum a { color: var(--accent); text-decoration: none; }
+#cp-forum a:hover { text-decoration: underline; text-underline-offset: 4px; }
+#cp-forum :focus-visible { outline: 3px solid #4387ff; outline-offset: 3px; }
+#cp-forum :is(input,button) { font: inherit; min-width: 0; border-radius: 10px; }
+#cp-forum :is(button,[type=submit]) { cursor: pointer; font-weight: 650; }
+#cp-forum .fp-nav, #cp-forum .fp-wrap { max-width: 1184px; margin: auto; padding: 0 32px; }
+#cp-forum .fp-nav, #cp-forum .fp-nav > div, #cp-forum .fp-heading, #cp-forum .fp-pages {
+	display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+#cp-forum .fp-nav { min-height: 78px; }
+#cp-forum .fp-brand { font-weight: 800; font-size: 20px; }
+#cp-forum .fp-brand img { display: block; }
+#cp-forum .fp-nav .fp-links { gap: 24px; font-size: 14px; }
+#cp-forum .fp-nav a { color: inherit; }
+#cp-forum .fp-hero {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	padding: 39px 44px 42px;
+	border-radius: 24px;
+	color: #fff;
+	background: radial-gradient(ellipse at 85% 110%, #50609c, transparent 50%), linear-gradient(112deg, #171e3c, #27274d 60%, #34376d);
+}
+#cp-forum .fp-kicker { color: #bfc9ff; font: 600 12px/1.5 ui-monospace, monospace; letter-spacing: .19em; }
+#cp-forum h1 { color: inherit; font-size: clamp(32px, 4vw, 43px); line-height: 1.3; margin: 7px 0 9px; letter-spacing: .04em; }
+#cp-forum .fp-intro { max-width: min(570px, 68%); }
+#cp-forum .fp-intro p { color: #dce1fa; }
+/* 轨道和星体均为静态装饰，无额外图片或动画依赖。 */
+#cp-forum .fp-sky { position: absolute; inset: 0 0 0 64%; z-index: -1; pointer-events: none; }
+#cp-forum .fp-orbit, #cp-forum .fp-planet { position: absolute; top: 50%; left: 49%; border-radius: 50%; }
+#cp-forum .fp-orbit { width: 95%; height: 57%; border: 1px solid #d6deff66; transform: translate(-50%,-50%) rotate(-27deg); }
+#cp-forum .fp-orbit:nth-child(2) { transform: translate(-50%,-50%) rotate(29deg); }
+#cp-forum .fp-orbit:nth-child(3) { transform: translate(-50%,-50%) rotate(88deg); }
+#cp-forum .fp-orbit::before { content: ""; position: absolute; width: 8px; height: 8px; top: 46%; left: -4px; border-radius: 50%; background: #edf3ff; box-shadow: 0 0 12px #adc5ff; }
+#cp-forum .fp-planet { width: 30%; aspect-ratio: 1; transform: translate(-50%,-50%); background: radial-gradient(circle at 28% 19%, #fbfbff, #b5b6ff 26%, #787fde 49%, #454786 70%, #272b5e); box-shadow: 0 8px 52px #aba9ff57; }
+#fp-compose { margin-top: 24px; scroll-margin: 120px; }
+#fp-compose .createbox { display: flex; gap: 9px; align-items: stretch; margin: 0; }
+#fp-compose .cdx-text-input { flex: 1; min-width: 0; }
+#fp-compose input, #fp-compose .fp-login a { display: block; height: 48px; padding: 0 18px; border: 0; line-height: 48px; }
+#fp-compose input[name=title] { width: 100%; color: var(--ink); background: white; font-size: 16px; }
+#fp-compose input[type=submit], #fp-compose .fp-login a { background: #cbd3ff; color: #23275b; }
+#fp-compose .fp-login a { width: fit-content; border-radius: 10px; font-weight: 650; }
+#fp-compose input[type=submit]:hover, #fp-compose .fp-login a:hover { background: #e1e5ff; }
+#fp-compose .fp-message:not(:empty) { margin-top: 10px; }
+#fp-compose .fp-message a { color: #fff; text-decoration: underline; }
+#cp-forum .fp-columns { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 22px; align-items: start; padding: 24px 0 60px; }
+#cp-forum .fp-guide, #cp-forum .fp-board { background: white; border-radius: 18px; border: 1px solid var(--line); padding: 24px; min-width: 0; }
+#cp-forum h2 { font-size: 19px; line-height: 1.4; font-weight: 750; color: inherit; }
+#cp-forum .fp-heading > span { color: var(--muted); font-size: 13px; }
+#cp-forum .fp-guide ol { list-style: none; counter-reset: steps; font-size: 14px; }
+#cp-forum .fp-guide li { position: relative; margin-top: 20px; padding-left: 35px; }
+#cp-forum .fp-guide li::before { counter-increment: steps; content: counter(steps); position: absolute; left: 0; width: 24px; line-height: 24px; background: #edeeff; color: var(--accent); border-radius: 50%; text-align: center; font-weight: 650; }
+#cp-forum .fp-guide p { color: var(--muted); margin-top: 4px; }
+#cp-forum .fp-index { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; font-size: 14px; }
+#fp-tools:not(:empty) { display: flex; gap: 10px; padding: 20px 0 14px; }
+#fp-tools input, #fp-tools button { padding: 9px 14px; background: #fafbff; border: 1px solid var(--line); color: var(--ink); }
+#fp-tools input { flex: 1; font-size: 16px; }
+#fp-tools button[aria-pressed=true] { color: white; background: var(--accent); }
+#cp-forum .fp-threads, #cp-forum .fp-threads tbody { display: block; width: 100%; border-spacing: 0; }
+#cp-forum .fp-threads tr {
+	display: grid;
+	grid-template-columns: fit-content(42%) minmax(0, 1fr) auto;
+	grid-template-areas: "title title replies" "author date replies";
+	align-items: center; gap: 5px 14px; border-top: 1px solid var(--line); padding: 17px 0;
+}
+#cp-forum .fp-threads td { padding: 0; color: var(--muted); font-size: 13px; }
+#cp-forum .fp-threads .forum_title { grid-area: title; font-size: 17px; font-weight: 650; }
+#cp-forum .forum_title a { color: var(--ink); }
+#cp-forum .forum_title a:hover { color: var(--accent); }
+#cp-forum .forum_author { grid-area: author; }
+#cp-forum .forum_created { grid-area: date; white-space: nowrap; }
+#cp-forum .fp-threads .fp-count { grid-area: replies; padding: 4px 10px; border-radius: 8px; background: #f0f1ff; color: var(--accent); }
+#cp-forum .fp-threads tr:nth-child(n+21), #cp-forum .fp-threads:has(tr) + .fp-empty { display: none; }
+#cp-forum:not(:has(.fp-threads tr:nth-child(21))) .fp-pages span:last-child,
+#cp-forum:not(:has(.fp-threads tr:nth-child(21), .fp-pages span:first-child a)) .fp-pages { display: none; }
+#cp-forum .fp-pages { border-top: 1px solid var(--line); padding-top: 15px; }
+#cp-forum .fp-empty, #cp-forum .fp-no-match { text-align: center; padding: 44px 0 30px; color: var(--muted); }
+#cp-forum .fp-empty strong { display: block; font-size: 18px; color: var(--ink); }
+#cp-forum .fp-empty p { margin: 6px 0 14px; }
+#cp-forum .fp-bubbles { position: relative; margin: 0 auto 24px; width: 44px; height: 32px; border-radius: 12px; background: #e2e5ff; box-shadow: 9px 8px #c3c9fe; color: var(--accent); }
+#cp-forum .fp-bubbles::before { content: "•••"; line-height: 32px; letter-spacing: 2px; }
+#cp-forum .fp-bubbles::after { content: ""; position: absolute; left: 6px; bottom: -7px; border: 5px solid transparent; border-left-color: #e2e5ff; border-top-color: #e2e5ff; }
+#cp-forum .fp-no-match button { border: none; color: var(--accent); background: transparent; }
+.fp-replies { border-top: 1px solid #8795b14d; margin-top: 2em; padding-top: 1em; }
+.fp-replies .fp-replies-head { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 1em; }
+.fp-replies .fp-replies-head strong { font-size: 1.3em; }
+.fp-replies :is(textarea, .comments-body) { box-sizing: border-box; max-width: 100%; }
+@media (max-width: 850px) {
+	#cp-forum .fp-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+	#cp-forum .fp-hero { padding: 30px; }
+}
+@media (max-width: 660px) {
+	#cp-forum .fp-nav, #cp-forum .fp-wrap { padding: 0 14px; }
+	#cp-forum .fp-nav { min-height: 64px; }
+	#cp-forum .fp-brand { font-size: 17px; gap: 6px; }
+	#cp-forum .fp-nav .fp-links { gap: 12px; font-size: 13px; }
+	#cp-forum .fp-intro { max-width: none; }
+	#cp-forum .fp-hero { border-radius: 18px; padding: 26px 20px; }
+	#cp-forum .fp-sky { inset: 6px -10px auto auto; width: 124px; height: 100px; }
+	#cp-forum .fp-intro p { margin-top: 19px; font-size: 14px; }
+	#fp-compose .createbox { flex-direction: column; }
+	#fp-compose input { width: 100%; }
+	#cp-forum .fp-columns { padding-top: 16px; }
+	#cp-forum .fp-board, #cp-forum .fp-guide { padding: 18px; }
+	#cp-forum .fp-threads tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title title replies" "author date date"; gap: 7px; }
+	#cp-forum .fp-threads .fp-count { padding: 3px 7px; white-space: nowrap; }
+	#fp-tools input, #fp-tools button { padding: 10px 8px; }
+}
+@media (max-width: 370px) {
+	#cp-forum .fp-sky { width: 90px; height: 78px; }
+	#cp-forum .fp-heading { flex-wrap: wrap; gap: 4px; }
+	#cp-forum .fp-nav .fp-links { gap: 8px; }
+}

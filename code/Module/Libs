@@ -43,6 +43,11 @@ local LIBRARIES = {
 			version = '1',
 			depends = {}
 		},
+		forum = {
+			page = 'MediaWiki:Forum.js',
+			version = '1',
+			depends = {}
+		},
 		archive = {
 			-- 站内页面：观测档案库（MediaWiki:Archive.js，action=raw 输出）
 			page = 'MediaWiki:Archive.js',
@@ -105,6 +110,11 @@ local LIBRARIES = {
 		}
 	},
 	css = {
+		forum = {
+			page = 'MediaWiki:Forum.css',
+			version = '1',
+			depends = {}
+		},
 		bulma = {
 			url = 'https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css',
 			depends = {}

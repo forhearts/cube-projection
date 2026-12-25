@@ -1,38 +1,68 @@
-{{rehead|title=论坛 - 方之投影（Cube's Projection）}}
-{{libs
-|css=daisyui
-|js=tailwind
-|cleanup=true
-|rehead=true
+{{rehead
+|title=观测者论坛 - 方之投影
+|icon=light:{{filepath:Favicon-light.svg}}
+dark:{{filepath:Favicon-dark.svg}}
 }}
-<div class="navbar bg-base-100">
-<div class="navbar-start">
-<span class="btn btn-ghost px-2 gap-2 text-xl font-black font-sans">[[首页|方之投影]]</span>
+{{libs|css=forum|js=forum|cleanup=true|rehead=true}}
+<div id="cp-forum">
+<div class="fp-nav">
+<div class="fp-brand">[[文件:Icon-logo.svg|26px|link=首页|alt=]] [[首页|方之投影]]</div>
+<div class="fp-links">[[观测档案库]] [[Docs:guide/page-authoring|编写指南]]</div>
 </div>
-<div class="navbar-end">
-[[Forum:新帖|<span class="btn btn-primary btn-sm">发新帖</span>]]
+<div class="fp-wrap">
+<div class="fp-hero">
+<div class="fp-sky" aria-hidden="true"><span class="fp-orbit"></span><span class="fp-orbit"></span><span class="fp-orbit"></span><span class="fp-planet"></span></div>
+<div class="fp-intro">
+<div class="fp-kicker">COMMUNITY FORUM</div>
+<h1>观测者论坛</h1>
+<p>讨论世界观、分享创作思路，或向其他观测者提问。</p>
+<div id="fp-compose">
+<loggedin><inputbox>
+type=create
+prefix=论坛:
+preload=模板:论坛预载
+placeholder=想聊点什么？输入话题标题
+buttonlabel=发起讨论
+break=no
+</inputbox></loggedin>
+<loggedout><span class="fp-login">[{{fullurl:Special:UserLogin|returnto=论坛}} 登录后发起讨论]</span></loggedout>
 </div>
 </div>
-
-<div class="px-4 py-6">
-<h2 class="text-2xl font-bold">讨论区</h2>
-<p class="mt-2">这里是「方之投影」的前期讨论区。点右上角「发新帖」创建新讨论。</p>
-
-<h3 class="mt-6 text-xl font-bold">全部讨论</h3>
-<forum>
+</div>
+<div class="fp-columns">
+<div class="fp-board">
+<div class="fp-heading"><h2>最新话题</h2><span>按发帖时间排序</span></div>
+<div id="fp-tools"></div>
+<table class="fp-threads" aria-label="本页话题"><forum>
+namespace=110
 category=讨论
 ordermethod=created
+order=descending
+mode=table
 addauthor=true
-addlastedit=true
+addcreationdate=true
+creationdateformat=Y-m-d H:i
+addlastedit=false
+timestamp=false
 shownamespace=false
-mode=unordered
-count=50
-</forum>
-
-<h3 class="mt-6 text-xl font-bold">发帖说明</h3>
-<ul class="list-disc pl-5 mt-2">
-<li>新帖：创建页面 <code>Forum:主题标题</code>，开头加 <code>[[Category:讨论]]</code>，再写内容。</li>
-<li>回帖：直接编辑对应帖子页面，在下方追加内容并署名。</li>
-<li>帖子会按创建时间自动出现在上方列表。</li>
-</ul>
+count=21
+</forum></table>
+<div class="fp-empty">
+<div class="fp-bubbles" aria-hidden="true"></div>
+<strong>这里还没有话题</strong>
+<p>从一个问题开始，邀请其他观测者一起讨论。</p>
+[[#fp-compose|发起第一个话题 ↑]]
+</div>
+<div class="fp-pages"><span>{{#forumlink:20|-1|← 上一页}}</span><span>{{#forumlink:20|+1|下一页 →}}</span></div>
+</div>
+<div class="fp-guide">
+<h2>参与讨论</h2>
+<ol>
+<li><strong>发起话题</strong><p>输入标题后，在编辑器中写下正文。保留末尾的论坛页尾，保存后话题会自动收录。</p></li>
+<li><strong>回复他人</strong><p>打开话题，在下方评论区回复，不用修改原文。</p></li>
+</ol>
+<div class="fp-index">[[Special:AllPages/论坛:|浏览论坛全部页面 →]]</div>
+</div>
+</div>
+</div>
 </div>

@@ -18,6 +18,7 @@
 <tr><td><code>tailwind</code></td><td>Tailwind CSS 浏览器运行时（daisyUI 依赖）</td><td>jsdelivr</td></tr>
 <tr><td><code>bootstrap</code></td><td>Bootstrap 5 完整包</td><td>jsdelivr</td></tr>
 <tr><td><code>stimulus</code></td><td>Stimulus 3（ES module，挂到 window.Stimulus）</td><td>jsdelivr</td></tr>
+<tr><td><code>forum</code></td><td>[[论坛|观测者论坛]]：检查标题与发帖权限，按标题或发起人筛选本页，并用 Comments 统计回复</td><td>站内</td></tr>
 <tr><td><code>archive</code></td><td>观测档案库（API 拉取分类成员 + 搜索/排序/过滤）</td><td>站内</td></tr>
 <tr><td><code>navaccount</code></td><td>导航栏账户项（已登录→用户页，未登录→创建账户）</td><td>站内</td></tr>
 </table>
@@ -29,9 +30,13 @@
 <tr><td><code>daisyui</code></td><td>daisyUI 5（按需组件，纯 CSS 零依赖）</td><td>jsdelivr</td></tr>
 <tr><td><code>animate</code></td><td>Animate.css 4（动画效果）</td><td>jsdelivr</td></tr>
 <tr><td><code>bootstrap</code></td><td>Bootstrap 5 CSS</td><td>jsdelivr</td></tr>
+<tr><td><code>forum</code></td><td>论坛列表的响应式布局与单个话题的页尾样式</td><td>站内</td></tr>
 <tr><td><code>bulma</code></td><td>Bulma 1.0</td><td>jsdelivr</td></tr>
 <tr><td><code>milligram</code></td><td>Milligram 1.4（极简 CSS 框架）</td><td>jsdelivr</td></tr>
 </table>
+
+<p>[[论坛]]使用 <code><nowiki>{{libs|css=forum|js=forum|cleanup=true|rehead=true}}</nowiki></code>。DPLforum 只列出「论坛:」空间（110）中属于「讨论」分类的话题，每页 20 条，按发帖时间倒序。评论数暂不可用时，不显示回复数与「未回复」筛选。</p>
+<p>InputBox 将[[模板:论坛预载]]带入原生编辑器，保存后才发布。若话题未收录，可从[[特殊:所有页面/论坛:|论坛全部页面]]找回，检查正文末尾是否保留 <code><nowiki>{{论坛页尾}}</nowiki></code>。该模板负责归类、返回链接和 Comments 回复区，单帖只加载论坛 CSS，不清理皮肤。</p>
 
 <h2 id="sec-3">daisyUI 组件清单</h2>
 

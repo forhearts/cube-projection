@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>观测者论坛回归测试</title>
+<pre id="result">测试中…</pre>
+<script>
+// 浏览器直接打开。按站点插件输出的结构搭建 iframe，使用实际 Forum.js / Forum.css。
+const result = document.querySelector('#result');
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+let passed = 0;
+function check(ok, label) {
+  if (!ok) throw Error(label);
+  passed++;
+}
+
+async function fixture(count, { previous = false, counts, width = 320 } = {}) {
+  const frame = document.createElement('iframe');
+  frame.width = width;
+  frame.height = 800;
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  const $ = s => doc.querySelector(s);
+  const visible = s => Array.from(doc.querySelectorAll(s)).filter(el => el.getClientRects().length);
+  const rows = Array.from({length: count}, (_, i) => `<tr>
+    <td class="forum_created">2026-08-03 22:49</td>
+    <td class="forum_title"><a href="#${i}">${i ? '交流 ' + i : '主题' + 'long'.repeat(32)}</a></td>
+    <td class="forum_author"><a href="#author">${i ? '发起者' : 'Observer'}</a></td></tr>`);
+  doc.body.innerHTML = `<div id="cp-forum"><div class="fp-wrap">
+    <div class="fp-hero"><div class="fp-intro"><div id="fp-compose">
+    <form class="createbox"><input type="hidden" name="prefix" value="论坛:">
+      <input type="hidden" name="preload" value="模板:论坛预载">
+      <div class="cdx-text-input"><input name="title" size="50" required></div>
+      <input type="submit" name="create" value="发起讨论"></form></div></div></div>
+    <div class="fp-columns"><div class="fp-board"><div id="fp-tools"></div>
+      <table class="fp-threads">${rows.join('')}</table><div class="fp-empty">这里还没有话题</div>
+      <div class="fp-pages"><span>${previous ? '<a href="#prev">上一页</a>' : ''}</span>
+        <span><a href="#next">下一页</a></span></div>
+    </div></div></div></div>`;
+  const calls = { posts: [], queries: [], submits: [] };
+  win.mw = {
+    loader: { using: () => Promise.resolve() },
+    util: { getUrl: title => '/wiki/' + title },
+    Title: { newFromText: name => name.includes('|') ? null : {
+      getNamespaceId: () => 110, getMainText: () => name.slice(3), getPrefixedText: () => name
+    } },
+    Api: class {
+      async post(params) {
+        calls.posts.push(params);
+        if (counts === null) throw Error('计数不可用');
+        return {expandtemplates: {wikitext: counts ?? rows.slice(0, 20).map((_, i) => i).join('|')}};
+      }
+      async get({titles}) {
+        calls.queries.push(titles);
+        if (titles === '论坛:离线') throw Error('网络错误');
+        const page = {ns: 110, title: titles, missing: titles !== '论坛:重名',
+          actions: {edit: true, create: titles !== '论坛:受限'}};
+        return {query: {pages: [page]}};
+      }
+    }
+  };
+  await Promise.all(['Forum.css', 'Forum.js'].map(file => new Promise((resolve, reject) => {
+    const url = new URL('../code/MediaWiki/' + file, location.href);
+    const asset = doc.createElement(file.endsWith('js') ? 'script' : 'link');
+    asset.onload = resolve;
+    asset.onerror = () => reject(Error('未加载 ' + file));
+    if (asset.tagName === 'LINK') { asset.rel = 'stylesheet'; asset.href = url; }
+    else asset.src = url;
+    doc.head.append(asset);
+  })));
+  const form = $('form');
+  form.addEventListener('submit', e => {
+    if (!e.defaultPrevented) calls.submits.push(Object.fromEntries(new FormData(form, e.submitter)));
+    e.preventDefault();
+  });
+  const submit = async name => {
+    form.elements.title.value = name;
+    form.requestSubmit(form.elements.create);
+    await tick();
+    return $('.fp-message').textContent;
+  };
+  await tick();
+  const overflow = visible('#cp-forum *').filter(el => el.getBoundingClientRect().right > width + 1);
+  check(doc.documentElement.scrollWidth <= width, width + 'px 横向溢出：' + overflow.map(el => el.className || el.tagName).join(', '));
+  return { $, visible, calls, submit, remove: () => frame.remove() };
+}
+
+async function main() {
+  const board = await fixture(21);
+  const { $, visible, calls, submit } = board;
+  check(visible('tr').length === 20 && visible('a[href="#next"]').length === 1, '显示 20 行与下一页');
+  check(!visible('.fp-empty').length && calls.posts.length === 1 && calls.posts[0].text.split('|').length === 20, '只批量统计本页');
+  check(visible('.fp-count').length === 20 && $('.fp-count').textContent === '0 回复', '显示评论数');
+  const search = term => {
+    $('#fp-tools input').value = term;
+    $('#fp-tools input').dispatchEvent(new Event('input'));
+  };
+  search('observer');
+  check(visible('tr').length === 1, '发起人不区分大小写');
+  search('交流');
+  check(visible('tr').length === 19, '标题过滤');
+  $('#fp-tools button').click();
+  check(!visible('tr').length && visible('.fp-no-match').length === 1, '组合筛选无结果');
+  $('.fp-no-match button').click();
+  check(visible('tr').length === 20 && !visible('.fp-no-match').length, '清空筛选');
+  $('#fp-tools button').click();
+  check(visible('tr').length === 1 && visible('tr')[0].dataset.replies === '0', '只看未回复');
+  check((await submit('问题#片段')).includes('标题') && (await submit('|')).includes('无效') && !calls.queries.length, '非法标题不查询');
+  check((await submit('重名')).includes('已有话题') && $('.fp-message a').getAttribute('href') === '/wiki/论坛:重名', '同名跳转已有话题');
+  check((await submit('受限')).includes('无权') && (await submit('离线')).includes('重试') && !calls.submits.length, '无权限和离线不提交');
+  await submit(' Forum: 新话题 ');
+  const sent = calls.submits[0];
+  check(calls.submits.length === 1 && sent.prefix + sent.title === '论坛:新话题' && sent.preload === '模板:论坛预载' && sent.create === '发起讨论', '保留原生 InputBox 参数');
+  board.remove();
+  for (const counts of [null, '0|?', '0']) {
+    const f = await fixture(2, {counts, width: 1200});
+    check(f.visible('tr').length === 2 && !f.visible('.fp-count, #fp-tools button, .fp-pages').length && f.visible('#fp-tools input').length, '计数不可用仍可阅读和搜索');
+    f.remove();
+  }
+  const end = await fixture(20, {previous: true});
+  check(end.visible('.fp-pages a').length === 1 && end.visible('.fp-pages a')[0].hash === '#prev', '满 20 条末页只能向前');
+  end.remove();
+  for (const previous of [true, false]) {
+    const f = await fixture(0, {previous});
+    check(!f.calls.posts.length && f.visible('.fp-empty').length && f.visible('.fp-pages a').length === Number(previous) && f.$('.fp-empty').textContent.includes(previous ? '上一页' : '还没有'), '空列表与越界页');
+    f.remove();
+  }
+  result.textContent = `PASS ${passed}`;
+}
+main().catch(e => { result.textContent = 'FAIL ' + e.stack; });
+</script>
+</html>
