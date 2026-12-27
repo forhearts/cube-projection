@@ -1,0 +1,99 @@
+/* MediaWiki:Ink.css：仅约束阅读器。页面可在挂载点上覆盖 --ink-*。 */
+.ink-game {
+	--paper: var(--ink-paper, #fff);
+	--text: var(--ink-text, #232926);
+	--accent: var(--ink-accent, #166755);
+	--rule: color-mix(in srgb, var(--text) 15%, var(--paper));
+	--muted: color-mix(in srgb, var(--text) 70%, var(--paper));
+	position: relative;
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: 100%;
+	background: var(--paper);
+	color: var(--text);
+	border: 1px solid var(--rule);
+	border-radius: 8px;
+	font: 14px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+	overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+	.ink-game {
+		--paper: var(--ink-paper, #1c2120);
+		--text: var(--ink-text, #e6ebe8);
+		--accent: var(--ink-accent, #85d7bd);
+	}
+}
+.ink-game * { box-sizing: border-box; }
+.ink-game [hidden] { display: none; }
+.ink-game .ink-page { position: relative; }
+.ink-game .ink-reader {
+	position: relative;
+	height: var(--ink-height, min(65vh, 42rem));
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	scrollbar-color: var(--muted) transparent;
+	overflow-anchor: none;
+	padding: 1.75rem clamp(16px, 5%, 56px);
+	border-radius: 8px 8px 0 0;
+}
+.ink-game .ink-reader:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ink-game .ink-story, .ink-game .ink-choices { max-width: 38rem; margin: 0 auto; }
+.ink-game .ink-story {
+	font: var(--ink-font, 1.125rem/1.95 "Songti SC", "Noto Serif CJK SC", SimSun, serif);
+}
+.ink-game .ink-story p { margin: 0 0 1em; white-space: pre-wrap; }
+.ink-game .ink-choices { display: grid; gap: 10px; padding-top: 8px; }
+.ink-game button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 40px;
+	min-height: 40px;
+	padding: 6px;
+	font: inherit;
+	color: var(--accent);
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	cursor: pointer;
+}
+.ink-game button svg { width: 20px; height: 20px; flex: none; }
+.ink-game button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ink-game button:disabled { opacity: .4; cursor: default; }
+.ink-game button.ink-choice {
+	justify-content: start;
+	min-width: 0;
+	border: 1px solid var(--rule);
+	padding: 12px 16px;
+	font-size: 1rem;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+.ink-game button.ink-choice::before { content: ""; width: 6px; height: 6px; flex: none; margin-right: 6px; border: 1px solid; transform: rotate(45deg); }
+.ink-game button:enabled:hover, .ink-game button[aria-expanded=true] {
+	background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+	border-color: var(--accent);
+}
+.ink-game .ink-end { margin: 0; text-align: center; color: var(--muted); }
+.ink-game .ink-error { color: #bc3636; }
+.ink-game .ink-progress { height: 2px; background: var(--rule); }
+.ink-game .ink-progress span { display: block; height: 100%; transform-origin: left; background: var(--accent); }
+.ink-game .ink-controls { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.ink-game .ink-status { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; }
+.ink-game .ink-restart { flex: none; }
+.ink-game .ink-slots {
+	position: absolute;
+	inset: auto 0 0;
+	max-height: 100%;
+	overflow-y: auto;
+	padding: 0 12px;
+	background: var(--paper);
+	border-top: 1px solid var(--rule);
+	box-shadow: 0 -8px 22px #0001;
+}
+.ink-game .ink-slot { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
+.ink-game .ink-slot + .ink-slot { border-top: 1px solid var(--rule); }
+.ink-game .ink-slot-info { flex: 1; min-width: 0; }
+.ink-game .ink-slot-info small { display: block; color: var(--muted); font-size: 12px; }
+.ink-game .ink-slot-info span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

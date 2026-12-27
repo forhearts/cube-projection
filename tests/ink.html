@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ink 阅读器回归测试</title>
+<pre id="result">测试中…</pre>
+<script src="https://cdn.jsdelivr.net/npm/inkjs@2.3.0/dist/ink-full.js"></script>
+<script>
+// 直接打开。仅测试页使用编译器，播放器获取的仍是编译后的 JSON。
+const result = document.querySelector("#result");
+const href = "https://example.invalid/reader-test.json";
+const prefix = "ink-reader:" + href + ":";
+const data = new Map();
+const storage = {
+  getItem: key => data.get(key) ?? null,
+  setItem: (key, value) => data.set(key, value)
+};
+const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+let passed = 0;
+function check(ok, label) {
+  if (!ok) throw Error(label);
+  passed++;
+}
+
+const source = `VAR route = 0
+第一站。<b>岔路口</b>
+* [走山路]
+  ~ route = 1
+  -> journey
+* [走水路]
+  ~ route = 2
+  -> journey
+=== journey ===
+{route == 1:上山|登船}
+${Array.from({length: 42}, (_, i) => `第 ${i + 1} 站。晨雾渐渐散去，远处的石桥也显出了轮廓。`).join("\n")}
+* [继续]
+  终点 {route}
+  -> END
+* [回望]
+  尾声 {route}
+  -> END`;
+
+let frame, win, doc, json;
+const $ = selector => doc.querySelector(selector);
+const reader = () => $(".ink-reader");
+const text = () => $(".ink-story").textContent;
+const choices = () => Array.from(doc.querySelectorAll(".ink-choice"), el => el.textContent).join("/");
+const choose = i => doc.querySelectorAll(".ink-choice")[i].click();
+const toggle = () => $(".ink-bookmark").click();
+function slot(i, action) {
+  if ($(".ink-slots").hidden) toggle();
+  $(`.ink-slot:nth-child(${i}) .ink-${action}`).click();
+}
+async function scroll(top) {
+  reader().scrollTop = top;
+  await tick();
+}
+
+async function openReader(width = 800, store = storage) {
+  if (frame) {
+    win.dispatchEvent(new win.Event("pagehide"));
+    frame.remove();
+  }
+  frame = document.createElement("iframe");
+  frame.width = width;
+  frame.height = 640;
+  document.body.append(frame);
+  win = frame.contentWindow;
+  doc = frame.contentDocument;
+  Object.defineProperty(win, "localStorage", {value: store});
+  win.inkjs = inkjs;
+  win.confirm = () => true;
+  win.mw = {log: console.log};
+  win.fetch = async () => new Response("// Ink\n" + json);
+  doc.head.innerHTML = `<link rel="ink-game" href="${href}">`;
+  doc.body.innerHTML = `<div class="ink-mount custom" data-ink="auto" style="--ink-height:360px"></div>`;
+  const css = doc.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "../code/MediaWiki/Ink.css";
+  const js = doc.createElement("script");
+  js.src = "../code/MediaWiki/Ink.js";
+  await Promise.all([css, js].map(el => new Promise((resolve, reject) => {
+    el.onload = resolve;
+    el.onerror = () => reject(Error("资源加载失败"));
+    doc.head.append(el);
+  })));
+  await tick();
+  check($(".ink-mount.custom.ink-game") && reader().clientHeight === 360, "保留挂载点和高度");
+}
+
+async function run() {
+  json = new inkjs.Compiler(source).Compile().ToJson();
+  await openReader();
+  check(choices() === "走山路/走水路" && !$(".ink-story b"), "初始选项与纯文本");
+  check(!$(".ink-restart").hidden && $(".ink-restart").title === "从头阅读", "短文重读按钮");
+  const height = $(".ink-game").offsetHeight;
+  toggle();
+  check(doc.querySelectorAll(".ink-load:disabled").length === 3, "三个空槽");
+  slot(1, "save");
+  choose(0);
+  await tick();
+  check(reader().scrollHeight > 1000 && $(".ink-game").offsetHeight === height, "正文独立滚动");
+  check(reader().scrollTop < 120 && $(".ink-restart").hidden, "从新增正文开头阅读");
+  await scroll(800);
+  await scroll(615);
+  check(!$(".ink-restart").hidden && $(".ink-restart svg"), "向上回看显示重读图标");
+  const history = text();
+  const before = data.get(prefix + "auto");
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check(data.has(prefix + "position") && before === data.get(prefix + "auto"), "实时保存位置且不重写正文");
+  slot(2, "save");
+  await scroll(821);
+  check($(".ink-restart").hidden, "下滑隐藏重读按钮");
+  await openReader();
+  check(reader().scrollTop === 821 && text() === history && choices() === "继续/回望", "离页恢复位置、正文、选项");
+  await openReader(800, {
+    ...storage,
+    getItem: key => key === prefix + "position" ? "{" : storage.getItem(key)
+  });
+  check(text() === history && choices() === "继续/回望" && reader().scrollTop < 120, "滚动位置损坏时回退到分支快照");
+  choose(0);
+  check($(".ink-end") && text().includes("终点 1"), "续读保留变量");
+  await openReader();
+  check($(".ink-end") && text().includes("终点 1"), "结局可恢复");
+  slot(1, "load");
+  check(choices() === "走山路/走水路" && !text().includes("上山"), "恢复第一分支点");
+  choose(1);
+  slot(3, "save");
+  win.confirm = () => false;
+  slot(2, "save");
+  slot(2, "load");
+  check(text() === history && reader().scrollTop === 615, "取消覆盖，恢复独立槽位和阅读位置");
+  await scroll(350);
+  $(".ink-restart").click();
+  check(text() === history, "取消重读");
+  win.confirm = () => true;
+  $(".ink-restart").click();
+  await openReader(320);
+  check(choices() === "走山路/走水路" && reader().scrollTop === 0, "重读清除自动进度");
+  toggle();
+  check(doc.body.scrollWidth <= doc.body.clientWidth && $(".ink-slots").scrollWidth <= $(".ink-slots").clientWidth, "窄屏无横向溢出");
+  slot(3, "load");
+  check(text().includes("登船") && !text().includes("上山"), "保留其他手动档");
+  choose(1);
+  check(text().includes("尾声 2"), "读档后的选择和变量");
+  const end = text();
+  const damaged = JSON.parse(data.get(prefix + 2));
+  damaged.state = "{";
+  data.set(prefix + 2, JSON.stringify(damaged));
+  slot(2, "load");
+  check(text() === end && $(".ink-end") && $(".ink-status").textContent.includes("失败"), "坏档不改变当前分支");
+  data.set("ink-save-" + href, JSON.parse(data.get(prefix + 3)).state);
+  data.delete(prefix + 1);
+  toggle();
+  slot(1, "load");
+  check(choices() === "继续/回望", "兼容旧版单存档");
+  await openReader(320, {getItem() { throw Error("禁止读取"); }, setItem() { throw Error("配额不足"); }});
+  choose(1);
+  check(choices() === "继续/回望" && $(".ink-status").textContent.includes("无法自动保存"), "禁用存储也能阅读");
+  result.textContent = `通过 ${passed} 项检查`;
+}
+run().catch(e => { result.textContent = "失败：" + e.stack; console.error(e); });
+</script>
+</html>

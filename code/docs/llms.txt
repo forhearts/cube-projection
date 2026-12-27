@@ -133,8 +133,11 @@ Registered JS libraries (Module:Libs):
 - `archive` — 观测档案库 viewer (fetch categories, search, filter, sort)
 - `navaccount` — Navbar account item (login state detection)
 - `agentapi` — Agent API (exposes window.agentAPI.submit)
+- `ink` — inkjs 2.3.0 runtime for compiled Ink JSON
+- `inkplayer` — MediaWiki:Ink.js; automatically includes `ink` and the `inkplayer` stylesheet
 
 Registered CSS libraries:
+- `inkplayer` — MediaWiki:Ink.css, scoped to `.ink-game`
 - `forum` — responsive forum index and topic footer (site-local)
 - `daisyui` — daisyUI 5, on-demand via jsdelivr combine
 - `animate` — Animate.css 4
@@ -143,6 +146,19 @@ Registered CSS libraries:
 - `milligram` — Milligram 1.4
 
 ---
+
+## Ink 互动小说
+
+```wikitext
+{{rehead|link=ink-game:/stories/example.json}}
+{{libs|js=inkplayer|rehead=true}}
+<div class="ink-mount" data-ink="auto"></div>
+```
+
+- Use the direct URL of compiled Ink JSON, not `.ink` source. Existing `js=ink,inkplayer` declarations still work.
+- The story and choices scroll together. The progress bar tracks the displayed text, not the entire branching story. Scroll back to reveal 从头阅读 at bottom right; it is always available for short stories. Restarting resets only automatic progress.
+- Auto-resume and three manual slots (存档) store rendered paragraphs, position and engine state including pending choices in localStorage per story URL. Slot 1 can read an old engine-only save without its missing history. Storage is browser-local. Use a new URL for incompatible revisions.
+- Override `--ink-height` (default `min(65vh, 42rem)`), `--ink-font`, `--ink-paper`, `--ink-text`, `--ink-accent` on the mount to customize the reader.
 
 ## 观测者论坛 (community forum)
 

@@ -2,7 +2,7 @@
 /**
  * MediaWiki:Ink.js — Ink 文字冒险游戏 Player(平台可信 Runtime)
  *
- * 由 {{libs|js=ink,inkplayer}} 加载：
+ * 由 {{libs|js=inkplayer}} 加载（自动依赖 ink 与 MediaWiki:Ink.css）：
  *   - ink     → inkjs 2.3.0(CDN,UMD,挂到 window.inkjs)
  *   - inkplayer → 本脚本
  *
@@ -58,9 +58,9 @@
 		 *     本函数自动剥离首行 // 注释后再解析）
 		 *
 		 * @param {string} href
-		 * @return {Promise} resolve(story)
+		 * @return {Promise} 编译后的故事数据，可用于创建独立的读档实例。
 		 */
-		loadStory: function ( href ) {
+		loadSource: function ( href ) {
 			return fetch( href, { credentials: "same-origin" } )
 				.then( function ( r ) {
 					if ( !r.ok ) {
@@ -77,8 +77,13 @@
 					} catch ( e ) {
 						throw new Error( "JSON 解析失败: " + e.message );
 					}
-					return new inkjs.Story( json );
+					return json;
 				} );
+		},
+		loadStory: function ( href ) {
+			return Loader.loadSource( href ).then( function ( json ) {
+				return new inkjs.Story( json );
+			} );
 		}
 	};
 
@@ -112,31 +117,92 @@
 		}
 	};
 
+	function element( parent, tag, className, text ) {
+		var node = document.createElement( tag );
+		node.className = className;
+		if ( text ) {
+			node.textContent = text;
+		}
+		parent.appendChild( node );
+		return node;
+	}
+
+	/* Lucide 0.468.0: bookmark, rotate-ccw, save, book-open (ISC).
+	 * Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+	 * of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+	 * Permission to use, copy, modify, and/or distribute this software for any
+	 * purpose with or without fee is hereby granted, provided that the above
+	 * copyright notice and this permission notice appear in all copies.
+	 * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+	 * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+	 * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+	 * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+	 * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+	 * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+	 * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+	 */
+	var icons = {
+		bookmark: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z",
+		restart: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5",
+		save: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7 M7 3v4a1 1 0 0 0 1 1h7",
+		load: "M12 7v14 M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
+	};
+
+	function tool( parent, icon, label ) {
+		var btn = element( parent, "button", "ink-" + icon );
+		btn.type = "button";
+		btn.title = label;
+		btn.setAttribute( "aria-label", label );
+		var ns = "http://www.w3.org/2000/svg";
+		var svg = document.createElementNS( ns, "svg" );
+		svg.setAttribute( "viewBox", "0 0 24 24" );
+		svg.setAttribute( "aria-hidden", "true" );
+		svg.setAttribute( "fill", "none" );
+		svg.setAttribute( "stroke", "currentColor" );
+		svg.setAttribute( "stroke-width", "2" );
+		svg.setAttribute( "stroke-linecap", "round" );
+		svg.setAttribute( "stroke-linejoin", "round" );
+		var path = document.createElementNS( ns, "path" );
+		path.setAttribute( "d", icons[ icon ] );
+		svg.appendChild( path );
+		btn.appendChild( svg );
+		return btn;
+	}
+
 	// ---------- InkRenderer ----------
 
 	var Renderer = {
 		/**
 		 * 在容器内构建游戏 DOM。
 		 * @param {HTMLElement} container
-		 * @return {Object} { storyEl, choicesEl, statusEl }
+		 * @return {Object} 阅读区和固定工具栏的节点
 		 */
 		build: function ( container ) {
 			container.textContent = "";
-			container.className = "ink-game";
-
-			var storyEl = document.createElement( "div" );
-			storyEl.className = "ink-story";
-			container.appendChild( storyEl );
-
-			var choicesEl = document.createElement( "div" );
-			choicesEl.className = "ink-choices";
-			container.appendChild( choicesEl );
-
-			var controlsEl = document.createElement( "div" );
-			controlsEl.className = "ink-controls";
-			container.appendChild( controlsEl );
-
-			return { storyEl: storyEl, choicesEl: choicesEl, controlsEl: controlsEl };
+			container.classList.add( "ink-game" );
+			var page = element( container, "div", "ink-page" );
+			var reader = element( page, "div", "ink-reader" );
+			reader.tabIndex = 0;
+			reader.setAttribute( "role", "region" );
+			reader.setAttribute( "aria-label", "互动小说" );
+			var slots = element( page, "div", "ink-slots" );
+			slots.hidden = true;
+			var track = element( container, "div", "ink-progress" );
+			var controls = element( container, "div", "ink-controls" );
+			var toggle = tool( controls, "bookmark", "存档与读档" );
+			toggle.appendChild( document.createTextNode( "存档" ) );
+			toggle.setAttribute( "aria-expanded", "false" );
+			toggle.disabled = true;
+			var status = element( controls, "span", "ink-status" );
+			status.setAttribute( "role", "status" );
+			var restart = tool( controls, "restart", "从头阅读" );
+			restart.hidden = true;
+			return {
+				reader: reader, storyEl: element( reader, "div", "ink-story" ),
+				choicesEl: element( reader, "div", "ink-choices" ),
+				progress: element( track, "span", "" ), controlsEl: controls,
+				slots: slots, toggle: toggle, status: status, restart: restart
+			};
 		},
 
 		/**
@@ -146,12 +212,10 @@
 			if ( !text ) {
 				return;
 			}
-			// 段落分隔
-			var lines = String( text ).split( "\n" );
+			// Continue 通常带一个结尾换行，不额外生成空段。
+			var lines = String( text ).replace( /\n$/, "" ).split( "\n" );
 			lines.forEach( function ( line ) {
-				var p = document.createElement( "p" );
-				p.textContent = line;
-				el.appendChild( p );
+				element( el, "p", "", line );
 			} );
 		},
 
@@ -164,6 +228,7 @@
 			el.textContent = "";
 			choices.forEach( function ( c, i ) {
 				var btn = document.createElement( "button" );
+				btn.type = "button";
 				btn.className = "ink-choice";
 				btn.textContent = c.text; // 纯文本,不可执行
 				btn.addEventListener( "click", function () {
@@ -196,109 +261,325 @@
 		}
 	};
 
+	// 以段落（末尾为选项区）和段内比例定位，换行宽度变化后仍可回到原处。
+	function createViewport( dom, onMove ) {
+		var reader = dom.reader;
+		var paragraphs = dom.storyEl.children;
+		var lastTop = 0;
+		var anchor = null;
+
+		function boundary( index ) {
+			if ( index === 0 ) {
+				return 0;
+			}
+			if ( index > paragraphs.length ) {
+				return reader.scrollHeight;
+			}
+			return ( paragraphs[ index ] || dom.choicesEl ).offsetTop;
+		}
+
+		function position() {
+			var top = reader.scrollTop;
+			if ( top === lastTop && anchor ) {
+				return anchor;
+			}
+			if ( top > 0 && top + reader.clientHeight >= reader.scrollHeight - 1 ) {
+				return { index: -1, ratio: 0 };
+			}
+			var low = 0;
+			var high = paragraphs.length + 1;
+			while ( high - low > 1 ) {
+				var mid = Math.floor( ( low + high ) / 2 );
+				if ( boundary( mid ) <= top ) {
+					low = mid;
+				} else {
+					high = mid;
+				}
+			}
+			var start = boundary( low );
+			return { index: low, ratio: Math.max( 0, top - start ) / Math.max( 1, boundary( high ) - start ) };
+		}
+
+		function paint( lookingBack ) {
+			var max = reader.scrollHeight - reader.clientHeight;
+			lastTop = reader.scrollTop;
+			dom.progress.style.transform = "scaleX(" + ( max > 0 ? lastTop / max : 1 ) + ")";
+			dom.restart.hidden = max > 0 && !lookingBack;
+		}
+
+		function jump( point ) {
+			anchor = point;
+			var start = boundary( point.index < 0 ? paragraphs.length + 1 : point.index );
+			reader.scrollTop = start + point.ratio * ( boundary( point.index + 1 ) - start );
+			paint( false );
+		}
+
+		reader.addEventListener( "scroll", function () {
+			if ( !anchor || reader.scrollTop === lastTop ) {
+				return;
+			}
+			anchor = position();
+			paint( reader.scrollTop < lastTop );
+			onMove();
+		} );
+		// 样式表与脚本并行加载。样式、字体或屏宽改变时，重新计算像素位置。
+		if ( window.ResizeObserver ) {
+			var observer = new ResizeObserver( function () {
+				if ( anchor ) {
+					jump( anchor );
+				}
+			} );
+			observer.observe( reader );
+			observer.observe( dom.storyEl );
+			observer.observe( dom.choicesEl );
+		}
+		return { position: position, jump: jump };
+	}
+
+	function validPosition( point, count ) {
+		return point && Number.isInteger( point.index ) && point.index >= -1 && point.index <= count &&
+			typeof point.ratio === "number" && point.ratio >= 0 && point.ratio <= 1;
+	}
+
+	function parseSave( raw ) {
+		var data = JSON.parse( raw );
+		if ( !data || data.version !== 1 || typeof data.state !== "string" ||
+			!Array.isArray( data.lines ) || !data.lines.every( function ( line ) { return typeof line === "string"; } ) ||
+			!validPosition( data.position, data.lines.length ) || typeof data.savedAt !== "number" ) {
+			throw new Error( "存档格式不正确" );
+		}
+		return data;
+	}
+
 	// ---------- Player(整合) ----------
 
 	function createPlayer( container, href ) {
 		var dom = Renderer.build( container );
-		var story = null;
-		var busy = false;
+		var source, story;
+		var prefix = "ink-reader:" + new URL( href, document.baseURI ).href + ":";
+		var autoId = null;
+		var timer;
+		var viewport = createViewport( dom, function () {
+			if ( !timer && autoId ) {
+				timer = setTimeout( flushPosition, 150 );
+			}
+		} );
 
-		function continueStory() {
-			if ( busy || !story ) {
+		function notice( text ) {
+			dom.status.textContent = text;
+		}
+
+		function snapshot() {
+			return {
+				version: 1, savedAt: Date.now(), state: InkStory.save( story ),
+				position: viewport.position(),
+				lines: Array.prototype.map.call( dom.storyEl.children, function ( p ) { return p.textContent; } )
+			};
+		}
+
+		function autoSave( message ) {
+			clearTimeout( timer );
+			timer = null;
+			autoId = null;
+			try {
+				var data = snapshot();
+				localStorage.setItem( prefix + "auto", JSON.stringify( data ) );
+				autoId = data.savedAt;
+				notice( message || "进度已保存" );
+			} catch ( e ) {
+				notice( "无法自动保存，请检查浏览器存储空间" );
+			}
+		}
+
+		// 滚动时不序列化正文。只将位置应用到同一份自动快照。
+		function flushPosition() {
+			clearTimeout( timer );
+			timer = null;
+			if ( !autoId ) {
 				return;
 			}
-			busy = true;
 			try {
-				// 输出可继续的文本
-				while ( story.canContinue ) {
-					var t = story.Continue();
-					Renderer.appendText( dom.storyEl, t );
-				}
-				// 选择
-				var choices = InkStory.choices( story );
-				if ( choices.length > 0 ) {
-					Renderer.renderChoices( dom.choicesEl, choices, function ( i ) {
-						busy = false;
-						InkStory.choose( story, i );
-						continueStory();
-					} );
-					renderControls();
-				} else {
-					// 无选择且不能继续 = END
-					Renderer.renderEnd( dom.choicesEl );
-					renderControls( true );
-				}
+				localStorage.setItem( prefix + "position", JSON.stringify( {
+					savedAt: autoId, position: viewport.position()
+				} ) );
 			} catch ( e ) {
-				busy = false;
-				log( "故事运行时错误: ", e );
-				Renderer.renderError( dom.choicesEl, e && e.message ? e.message : String( e ) );
-			} finally {
-				busy = false;
+				notice( "阅读位置未能保存" );
 			}
 		}
 
-		function renderControls( ended ) {
-			dom.controlsEl.textContent = "";
-			// 保存 / 载入(可选,第一阶段提供)
-			var saveBtn = document.createElement( "button" );
-			saveBtn.className = "ink-control";
-			saveBtn.textContent = "存档";
-			saveBtn.addEventListener( "click", function () {
-				var state = InkStory.save( story );
-				if ( state ) {
-					try {
-						localStorage.setItem( "ink-save-" + href, state );
-						log( "已存档" );
-					} catch ( e ) {
-						log( "存档失败: ", e );
-					}
+		function resumePosition( data ) {
+			try {
+				var saved = JSON.parse( localStorage.getItem( prefix + "position" ) );
+				if ( saved && saved.savedAt === data.savedAt && validPosition( saved.position, data.lines.length ) ) {
+					return saved.position;
 				}
-			} );
-			dom.controlsEl.appendChild( saveBtn );
-
-			var loadBtn = document.createElement( "button" );
-			loadBtn.className = "ink-control";
-			loadBtn.textContent = "读档";
-			loadBtn.addEventListener( "click", function () {
-				try {
-					var state = localStorage.getItem( "ink-save-" + href );
-					if ( state && InkStory.load( story, state ) ) {
-						// 重绘
-						dom.storyEl.textContent = "";
-						busy = false;
-						continueStory();
-					}
-				} catch ( e ) {
-					log( "读档失败: ", e );
-				}
-			} );
-			dom.controlsEl.appendChild( loadBtn );
-
-			var resetBtn = document.createElement( "button" );
-			resetBtn.className = "ink-control";
-			resetBtn.textContent = "重新开始";
-			resetBtn.addEventListener( "click", function () {
-				Loader.loadStory( href )
-					.then( function ( s ) {
-						story = s;
-						dom.storyEl.textContent = "";
-						busy = false;
-						continueStory();
-					} )
-					.catch( function ( err ) {
-						Renderer.renderError( dom.choicesEl, err && err.message ? err.message : String( err ) );
-					} );
-			} );
-			dom.controlsEl.appendChild( resetBtn );
+			} catch ( e ) {
+				log( "滚动位置不可用，改用分支存档的位置: ", e );
+			}
+			return data.position;
 		}
 
-		// 初始加载
+		window.addEventListener( "pagehide", flushPosition );
+		document.addEventListener( "visibilitychange", function () {
+			if ( document.hidden ) {
+				flushPosition();
+			}
+		} );
+
+		function showSlots( open ) {
+			dom.slots.hidden = !open;
+			dom.reader.inert = open;
+			dom.toggle.setAttribute( "aria-expanded", String( open ) );
+			if ( open ) {
+				dom.slots.textContent = "";
+				[ 1, 2, 3 ].forEach( renderSlot );
+				dom.slots.querySelector( "button" ).focus( { preventScroll: true } );
+			}
+		}
+
+		function display( point ) {
+			showSlots( false );
+			var choices = InkStory.choices( story );
+			if ( choices.length ) {
+				Renderer.renderChoices( dom.choicesEl, choices, pick );
+			} else {
+				Renderer.renderEnd( dom.choicesEl );
+			}
+			viewport.jump( point );
+			dom.toggle.disabled = false;
+		}
+
+		function advance() {
+			var first = dom.storyEl.children.length;
+			while ( story.canContinue ) {
+				Renderer.appendText( dom.storyEl, story.Continue() );
+			}
+			display( { index: first, ratio: 0 } );
+			autoSave();
+		}
+
+		function pick( index ) {
+			try {
+				InkStory.choose( story, index );
+				advance();
+				dom.reader.focus( { preventScroll: true } );
+			} catch ( e ) {
+				log( "故事运行时错误: ", e );
+				Renderer.renderError( dom.choicesEl, e.message );
+			}
+		}
+
+		function start() {
+			story = new inkjs.Story( source );
+			dom.storyEl.textContent = "";
+			advance();
+		}
+
+		// 先在另一个实例中读档，失败时不动当前的故事和正文。旧版仅保存了引擎状态。
+		function restore( data ) {
+			var next = new inkjs.Story( source );
+			if ( !InkStory.load( next, data.state ) ) {
+				throw new Error( "无法读取引擎状态" );
+			}
+			var lines = data.lines || [ next.currentText ];
+			var fragment = document.createDocumentFragment();
+			lines.forEach( function ( line ) { element( fragment, "p", "", line ); } );
+			while ( next.canContinue ) {
+				Renderer.appendText( fragment, next.Continue() );
+			}
+			story = next;
+			dom.storyEl.textContent = "";
+			dom.storyEl.appendChild( fragment );
+			display( data.position || { index: 0, ratio: 0 } );
+		}
+
+		function readSlot( number ) {
+			var raw = localStorage.getItem( prefix + number );
+			if ( raw !== null ) {
+				return parseSave( raw );
+			}
+			var old = number === 1 && localStorage.getItem( "ink-save-" + href );
+			return old ? { state: old } : null;
+		}
+
+		function renderSlot( number ) {
+			var row = element( dom.slots, "div", "ink-slot" );
+			var info = element( row, "div", "ink-slot-info" );
+			var name = "存档 " + number;
+			var title = element( info, "span", "", name );
+			var save = tool( row, "save", "保存到" + name );
+			var load = tool( row, "load", "读取" + name );
+			try {
+				var data = readSlot( number );
+				load.disabled = !data;
+				if ( data && data.lines ) {
+					var line = data.lines[ data.position.index ] || data.lines[ data.lines.length - 1 ];
+					title.textContent += line ? " · " + line : "";
+					element( info, "small", "", new Date( data.savedAt ).toLocaleString() );
+				} else {
+					title.textContent += data ? " · 旧版" : " · 空";
+				}
+			} catch ( e ) {
+				title.textContent += " · 无法读取";
+			}
+			save.addEventListener( "click", function () {
+				try {
+					var exists = localStorage.getItem( prefix + number ) !== null ||
+						( number === 1 && localStorage.getItem( "ink-save-" + href ) !== null );
+					if ( exists && !window.confirm( "覆盖" + name + "？" ) ) {
+						return;
+					}
+					localStorage.setItem( prefix + number, JSON.stringify( snapshot() ) );
+					showSlots( false );
+					dom.toggle.focus( { preventScroll: true } );
+					notice( "已保存到" + name );
+				} catch ( e ) {
+					notice( "保存失败，请检查浏览器存储空间" );
+				}
+			} );
+			load.addEventListener( "click", function () {
+				try {
+					restore( readSlot( number ) );
+					autoSave( "已读取" + name );
+					dom.reader.focus( { preventScroll: true } );
+				} catch ( e ) {
+					notice( name + " 读取失败，当前进度未变" );
+				}
+			} );
+		}
+
+		dom.toggle.addEventListener( "click", function () { showSlots( dom.slots.hidden ); } );
+		container.addEventListener( "keydown", function ( event ) {
+			if ( event.key === "Escape" && !dom.slots.hidden ) {
+				showSlots( false );
+				dom.toggle.focus();
+			}
+		} );
+		dom.restart.addEventListener( "click", function () {
+			if ( window.confirm( "从头阅读？自动进度将重置，手动存档会保留。" ) ) {
+				start();
+				dom.reader.focus( { preventScroll: true } );
+			}
+		} );
+
 		Renderer.appendText( dom.storyEl, "正在加载游戏…" );
-		Loader.loadStory( href )
-			.then( function ( s ) {
-				story = s;
-				dom.storyEl.textContent = "";
-				continueStory();
+		Loader.loadSource( href )
+			.then( function ( json ) {
+				source = json;
+				try {
+					var raw = localStorage.getItem( prefix + "auto" );
+					if ( raw !== null ) {
+						var data = parseSave( raw );
+						data.position = resumePosition( data );
+						restore( data );
+						autoId = data.savedAt;
+						notice( "已恢复上次进度" );
+						return;
+					}
+				} catch ( e ) {
+					log( "无法恢复上次进度: ", e );
+				}
+				start();
 			} )
 			.catch( function ( err ) {
 				log( "加载失败: ", err );
@@ -311,13 +592,16 @@
 				return InkStory.save( story );
 			},
 			restore: function ( json ) {
-				if ( story && InkStory.load( story, json ) ) {
-					dom.storyEl.textContent = "";
-					busy = false;
-					continueStory();
-					return true;
+				if ( !story ) {
+					return false;
 				}
-				return false;
+				try {
+					restore( { state: json } );
+					autoSave();
+					return true;
+				} catch ( e ) {
+					return false;
+				}
 			}
 		};
 	}
