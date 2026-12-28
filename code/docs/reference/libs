@@ -19,7 +19,8 @@
 <tr><td><code>bootstrap</code></td><td>Bootstrap 5 完整包</td><td>jsdelivr</td></tr>
 <tr><td><code>stimulus</code></td><td>Stimulus 3（ES module，挂到 window.Stimulus）</td><td>jsdelivr</td></tr>
 <tr><td><code>ink</code></td><td>Ink 互动叙事运行时 inkjs 2.3.0</td><td>jsdelivr</td></tr>
-<tr><td><code>inkplayer</code></td><td>Ink 阅读器，自动加载 <code>ink</code> 和阅读区样式</td><td>站内</td></tr>
+<tr><td><code>markdownit</code></td><td>Markdown 分词器 markdown-it 15.2.2</td><td>jsdelivr</td></tr>
+<tr><td><code>inkplayer</code></td><td>Ink 阅读器，自动加载 <code>ink</code>、<code>markdownit</code> 和阅读区样式</td><td>站内</td></tr>
 <tr><td><code>forum</code></td><td>[[论坛:首页|观测者论坛]]：检查标题与发帖权限，按标题或发起人筛选本页，并用 Comments 统计回复</td><td>站内</td></tr>
 <tr><td><code>archive</code></td><td>观测档案库（API 拉取分类成员 + 搜索/排序/过滤）</td><td>站内</td></tr>
 <tr><td><code>navaccount</code></td><td>导航栏账户项（已登录→用户页，未登录→创建账户）</td><td>站内</td></tr>
@@ -68,12 +69,27 @@ lemonade, night, coffee, winter</pre>
 </div>
 
 <h2 id="sec-5">Ink 互动小说</h2>
-<p>先把 Ink 故事编译成 JSON，将示例地址换成能直接读取该文件的地址。原有的 <code>js=ink,inkplayer</code> 写法仍然可用。</p>
-<pre>{{rehead|link=ink-game:/stories/example.json}}
+<p>用 Inky 导出一个 JSON，将内容原样保存到本站的 JSON 子页，例如 <code>模块:作品名/main.json</code>。在作品页把下面的「作品名」换成对应名称。已有页面的 <code>js=ink,inkplayer</code> 写法仍然可用。</p>
+<pre>{{rehead|link=ink-game:/w/index.php?title=模块:作品名/main.json&action=raw}}
 {{libs|js=inkplayer|rehead=true}}
 <div class="ink-mount" data-ink="auto"></div></pre>
 <p>正文和选项在阅读区内滚动，底部细线表示当前已展开内容的阅读位置。向上回看时，右下角出现「从头阅读」图标；短篇无需滚动时图标始终可见。确认重读只会重置自动进度。</p>
 <p>再次打开同一故事时自动续读。点击「存档」可另存三个分支点，使用书本图标读档，恢复正文、位置和选项。旧版单存档显示在第一槽，无法补回旧档中没有记录的正文。存档只保存在当前浏览器，清除站点数据会删除存档。若修改故事导致旧档不兼容，请更换 JSON 地址。</p>
 <p>默认阅读区高度为 <code>min(65vh, 42rem)</code>。可在挂载点的样式中设置 <code>--ink-height</code>、<code>--ink-font</code>、<code>--ink-paper</code>、<code>--ink-text</code> 和 <code>--ink-accent</code>，调整高度、字体、背景色、文字色和强调色。</p>
+
+<h3>可选：在正文中排版</h3>
+<p>在 Inky 里用独占一行的 <code>&lt;&lt;&lt;md</code> 和 <code>&gt;&gt;&gt;</code> 包住需要排版的部分。照常导出、上传同一个 JSON，页面写法不变。围栏外的正文和选项仍是纯文本。</p>
+<pre>VAR gold = 50
+你凑近看了看告示牌。
+&lt;&lt;&lt;md
+## 悬赏公告
+报酬：**{gold}** 金币。
+- 目标：找回失踪的猫
+- 备注：*切勿惊动城卫队*
+&gt;&gt;&gt;
+* [离开] -&gt; END</pre>
+<p>支持标题、列表、引用、粗体、斜体、行内及围栏代码、表格。变量用 <code>{变量名}</code>，值只显示为文字。选项、跳转和计算请放在围栏外。不会启用 HTML、链接或图片。</p>
+<p>Inky 会先解析 Ink 语法。表格的每个竖线写成 <code>\|</code>，代码中的字面花括号写成 <code>\{</code> 和 <code>\}</code>。若列表影响分支层级，用 <code>\- </code> 代替行首的减号。要保留空行或代码缩进，在该行最前面加一个 <code>│</code>，阅读器会去掉这个字符。</p>
+<p>含围栏的故事读档时按存档中的随机种子和选择顺序重建正文，不另存历史文案。从普通故事改为含围栏的版本时，请使用新的 JSON 地址。</p>
 
 {{docs/end}}

@@ -134,7 +134,8 @@ Registered JS libraries (Module:Libs):
 - `navaccount` — Navbar account item (login state detection)
 - `agentapi` — Agent API (exposes window.agentAPI.submit)
 - `ink` — inkjs 2.3.0 runtime for compiled Ink JSON
-- `inkplayer` — MediaWiki:Ink.js; automatically includes `ink` and the `inkplayer` stylesheet
+- `markdownit` — markdown-it 15.2.2 tokenizer (jsDelivr)
+- `inkplayer` — MediaWiki:Ink.js; automatically includes `ink`, `markdownit` and the `inkplayer` stylesheet
 
 Registered CSS libraries:
 - `inkplayer` — MediaWiki:Ink.css, scoped to `.ink-game`
@@ -150,14 +151,17 @@ Registered CSS libraries:
 ## Ink 互动小说
 
 ```wikitext
-{{rehead|link=ink-game:/stories/example.json}}
+{{rehead|link=ink-game:/w/index.php?title=模块:作品名/main.json&action=raw}}
 {{libs|js=inkplayer|rehead=true}}
 <div class="ink-mount" data-ink="auto"></div>
 ```
 
-- Use the direct URL of compiled Ink JSON, not `.ink` source. Existing `js=ink,inkplayer` declarations still work.
+- On cubeprojection.miraheze.org save the single JSON exported by Inky to a JSON subpage such as `模块:作品名/main.json` and use its raw URL. No new page parameters, preprocessor or companion files. Existing `js=ink,inkplayer` declarations still work.
 - The story and choices scroll together. The progress bar tracks the displayed text, not the entire branching story. Scroll back to reveal 从头阅读 at bottom right; it is always available for short stories. Restarting resets only automatic progress.
-- Auto-resume and three manual slots (存档) store rendered paragraphs, position and engine state including pending choices in localStorage per story URL. Slot 1 can read an old engine-only save without its missing history. Storage is browser-local. Use a new URL for incompatible revisions.
+- Auto-resume and three manual slots (存档) save position and Ink state including pending choices in localStorage per story URL. Ordinary stories also store plain paragraphs. Slot 1 can read an old engine-only save without its missing history. Use a new URL for incompatible revisions or when switching to the block format.
+- Optional Markdown: put `<<<md` and `>>>` on their own lines. Supports headings, lists, quotes, emphasis, code and tables. Use only `{variable}` for interpolation; values render as text. No active HTML, images or links. Keep choices, diverts and calculations outside; the Ink compiler still interprets its own syntax before the reader sees it.
+- For literal Ink punctuation use backslashes, especially `\|` in tables, `\{…\}` in code and `\- ` to avoid a gather. Prefix a blank or indented line with `│` to preserve it. The reader also recognizes native heading tags and unnamed list gathers in inkjs 2.3.0.
+- For block stories, the reader replays the seed and choice path stored inside `story.state.ToJson()` in an isolated instance. No separate transcript or HTML is saved.
 - Override `--ink-height` (default `min(65vh, 42rem)`), `--ink-font`, `--ink-paper`, `--ink-text`, `--ink-accent` on the mount to customize the reader.
 
 ## 观测者论坛 (community forum)

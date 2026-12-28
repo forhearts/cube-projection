@@ -42,6 +42,38 @@
 	font: var(--ink-font, 1.125rem/1.95 "Songti SC", "Noto Serif CJK SC", SimSun, serif);
 }
 .ink-game .ink-story p { margin: 0 0 1em; white-space: pre-wrap; }
+/* Markdown 独立成一个阅读锚点，不让站点的标题、表格或代码样式撑宽正文。 */
+.ink-game .ink-md { display: flow-root; margin-bottom: 1.25em; }
+.ink-game .ink-md :is(h1,h2,h3,h4,h5,h6) {
+	margin: .8em 0 .5em;
+	padding: 0;
+	border: 0;
+	font: inherit;
+	font-weight: bold;
+	line-height: 1.45;
+	color: var(--text);
+}
+.ink-game .ink-md h1 { font-size: 1.55em; }
+.ink-game .ink-md h2 { font-size: 1.35em; }
+.ink-game .ink-md h3 { font-size: 1.15em; }
+.ink-game .ink-md p { white-space: normal; text-indent: 0; }
+.ink-game .ink-md ul, .ink-game .ink-md ol { margin: .5em 0 1em; padding-left: 1.5em; list-style: disc; }
+.ink-game .ink-md ol { list-style: decimal; }
+.ink-game .ink-md blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--accent); color: var(--muted); }
+.ink-game .ink-md pre, .ink-game .ink-md table { display: block; max-width: 100%; overflow-x: auto; margin: 1em 0; }
+.ink-game .ink-md table { border-collapse: collapse; }
+.ink-game .ink-md th, .ink-game .ink-md td { border: 1px solid var(--rule); padding: .25em .7em; }
+.ink-game .ink-md code, .ink-game .ink-md pre {
+	color: var(--text);
+	background: color-mix(in srgb, var(--text) 6%, var(--paper));
+	border-radius: 4px;
+	padding: .1em .3em;
+	font: .9em/1.65 ui-monospace, monospace;
+}
+.ink-game .ink-md pre { padding: 1em; white-space: pre; overflow-wrap: normal; }
+.ink-game .ink-md pre code { font: inherit; padding: 0; background: none; }
+.ink-game .ink-md > :first-child { margin-top: 0; }
+.ink-game .ink-md > :last-child { margin-bottom: 0; }
 .ink-game .ink-choices { display: grid; gap: 10px; padding-top: 8px; }
 .ink-game button {
 	display: inline-flex;
