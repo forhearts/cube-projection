@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ink 受限 HTML 回归测试</title>
+<link rel="stylesheet" href="../code/MediaWiki/Ink.css">
+<pre id="result">测试中…</pre>
+<div id="mount" style="--ink-height:280px;max-width:320px"></div>
+<script src="https://cdn.jsdelivr.net/npm/inkjs@2.3.0/dist/ink-full.js"></script>
+<script src="../code/MediaWiki/Ink.js"></script>
+<script>
+// 通过本站根目录的 HTTP 服务打开。只有测试页使用编译器和模拟存储。
+const result = document.querySelector('#result');
+const $ = selector => document.querySelector('#mount ' + selector);
+const all = selector => Array.from(document.querySelectorAll('#mount ' + selector));
+const text = () => $('.ink-story').textContent;
+window.mw = {log: console.log};
+const data = new Map();
+Object.defineProperty(window, 'localStorage', {value: {
+  getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value)
+}});
+const href = 'https://cubeprojection.miraheze.org/w/index.php?title=模块:测试/main.json&action=raw';
+const prefix = 'ink-reader:' + new URL(href).href + ':';
+const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+let passed = 0;
+function check(ok, label) {
+  if (!ok) throw Error(label);
+  passed++;
+}
+function slot(index, action) {
+  if ($('.ink-slots').hidden) $('.ink-bookmark').click();
+  all('.ink-' + action)[index - 1].click();
+}
+async function open(json, fresh = false) {
+  if (fresh) data.clear();
+  document.getElementById('mount').replaceChildren();
+  window.fetch = async () => new Response(json);
+  const player = CPIink.createPlayer(document.getElementById('mount'), href);
+  await tick();
+  if ($('.ink-error')) throw Error($('.ink-error').textContent);
+  return player;
+}
+const compile = source => new inkjs.Compiler(source).Compile().ToJson();
+const story = String.raw`VAR gold = 50
+VAR ticket = 0
+~ ticket = RANDOM(100, 999)
+你凑近看了看告示牌。
+悬赏公告<br>报酬：{gold} 金币。<WBR />编号：{ticket}
+<hr/>
+<a href='/首页' title="站内链接">前往首页</a>，或<a href="https:\/\/example.org/p?a=1&amp;b=2\#top">查看编号 {ticket}<br />副本</a>。
+* [接下悬赏] -> accept
+* [离开] -> DONE
+=== accept ===
+~ gold -= 5
+扣除押金后余 <a href="\#balance">{gold} 金币</a>。
+回执编号：{ticket}
+${'书信内容。\n'.repeat(18)}
+* [交回信封]
+    ~ gold += 5
+    现有 {gold} 金币
+    -> END
+* [出发] -> END`;
+async function run() {
+  const json = compile(story).replaceAll('<', '\\u003C').replaceAll('>', '\\u003E');
+  await open(json);
+  const ticket = text().match(/编号：(\d+)/)[1];
+  check(all('br').length === 2 && $('hr') && $('wbr') && text().includes('报酬：50'), '行内换行、分隔、断词和大小写');
+  const [local, external] = all('a');
+  check(decodeURI(local.pathname) === '/首页' && !local.target && local.title === '站内链接', '站内链接和单引号');
+  check(external.href === 'https://example.org/p?a=1&b=2#top' && external.relList.contains('noopener') &&
+    external.relList.contains('noreferrer') && external.target === '_blank', '外链、实体、锚点和隔离策略');
+  check(external.querySelector('br') && external.textContent === `查看编号 ${ticket}副本` && text().endsWith('副本。'), '链接内插值与换行，链接外保留原文');
+  slot(1, 'save');
+  $('.ink-choice').click();
+  check(all('a')[2].hash === '#balance' && all('a')[2].textContent === '45 金币' && text().includes('报酬：50'), '插值更新不改写前文');
+  const auto = JSON.parse(data.get(prefix + 'auto'));
+  check(auto.version === 2 && !('lines' in auto) && JSON.parse(auto.state).variablesState.gold === 45, '不缓存历史 HTML');
+  await tick();
+  $('.ink-reader').scrollTop = 121;
+  await tick();
+  window.dispatchEvent(new Event('pagehide'));
+  const history = text();
+  await open(json);
+  check($('.ink-status').textContent.includes('已恢复') && text() === history && $('.ink-reader').scrollTop === 121, '重开还原历史、随机数和位置');
+  check(all('.ink-choice').map(el => el.textContent).join('/') === '交回信封/出发' && $('hr') && all('a').length === 3, '还原标签与待选分支');
+  slot(2, 'save');
+  $('.ink-choice').click();
+  check($('.ink-end') && text().includes('现有 50 金币'), '恢复后只退还一次押金');
+  const player = await open(json);
+  check($('.ink-end') && all('a')[1].textContent.includes(ticket), '结局可续读');
+  slot(1, 'load');
+  check(all('a').length === 2 && $('.ink-choice').textContent === '接下悬赏', '回到首个决策点');
+  all('.ink-choice')[1].click();
+  check($('.ink-end') && !text().includes('押金'), '另一个结局');
+  slot(2, 'load');
+  check(text() === history && all('a').length === 3, '分支存档互不污染');
+  const tampered = JSON.parse(auto.state);
+  tampered.variablesState.gold = 80;
+  check(!player.restore(JSON.stringify(tampered)) && text() === history, '重建不一致时拒绝读取');
+
+  await open(compile(String.raw`<a href="/首页" onclick="unused" style="color:red" target="other" ping="/test"><img src="/code/File/icon-logo.svg" width="900" height="900" alt="徽标" title="本站" onerror="unused" srcset="/bad 1x" /></a>
+<br id="target" class="extra" /> # 标签内 <hr> 不显示
+<img src="https:\/\/example.org/test.png" alt="外站插图">
+<a href="javascript:void(0)">不跳转</a> <a href="data:text/plain,hello">数据</a> <a href="\/\/example.org">无协议</a>
+<base href="/test"><input><meta><embed><link><iframe></iframe><b>普通文字</b>
+-> END`), true);
+  const img = $('img');
+  check(all('img').length === 1 && $('a img') && img.alt === '徽标' && img.title === '本站' && img.getAttribute('width') === '900', '站内图片和图片链接');
+  check(img.loading === 'lazy' && img.referrerPolicy === 'no-referrer' && !img.srcset && !img.hasAttribute('onerror') &&
+    !$('a').hasAttribute('onclick') && !$('a').hasAttribute('style') && !$('a').target && !$('a').ping, '只复制白名单属性');
+  check($('.ink-reader').scrollWidth <= $('.ink-reader').clientWidth && img.offsetWidth <= $('.ink-reader').clientWidth, '宽图不撑破窄屏');
+  check(all('a').length === 1 && text().includes('不跳转') && text().includes('外站插图'), '无效链接和跨站图片只保留文字');
+  check(!$('.ink-story :is(base,meta,embed,link,input,iframe,b,hr)') && !$('br').id && !$('br').className && text().includes('<b>普通文字</b>'), '禁用其他标签和属性，不读取 Ink 标签');
+
+  await open(compile(`VAR value = "<br></a><hr>"
+VAR url = "/首页"
+{value} <a href="/首页">{value}</a> 后文
+<a href="{url}">不插值地址</a>
+<a href="/首页">未闭合
+后续普通段落</a>
+* [点击<br>这里] -> END`), true);
+  check(all('a').length === 1 && $('a').textContent === '<br></a><hr>' && !$('hr') && !$('br'), '插值不能生成标签、属性或闭合链接');
+  check(text().includes('未闭合') && !$('.ink-story a').textContent.includes('后文'), '不跨行捕获后文');
+  check($('.ink-choice').textContent === '点击<br>这里' && !$('.ink-choice br'), '选项仍为纯文字');
+
+  const late = compile(`前文 **不是粗体**
+* [下一页] -> next
+=== next ===
+<a href="/首页">首页</a><hr>
+-> END`);
+  await open(late, true);
+  $('.ink-choice').click();
+  await open(late);
+  check($('a') && $('hr') && text().includes('**不是粗体**') && $('.ink-status').textContent.includes('已恢复'), '无变量、分支后才出现标签的故事可续读');
+  const old = compile(`<<<md
+测试 **原样**
+>>>
+-> END`);
+  await open(old, true);
+  await open(old);
+  check(!$('strong') && text().includes('<<<md') && text().includes('**原样**') && $('.ink-status').textContent.includes('已恢复'), '旧围栏只显示文字，仍能重放');
+  result.textContent = `通过 ${passed} 项检查`;
+}
+run().catch(error => { result.textContent = '失败：' + error.stack; console.error(error); });
+</script>
+</html>

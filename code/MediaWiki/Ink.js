@@ -2,7 +2,7 @@
 /**
  * MediaWiki:Ink.js — Ink 文字冒险游戏 Player(平台可信 Runtime)
  *
- * 由 {{libs|js=inkplayer}} 加载（自动依赖 ink、markdownit 与 MediaWiki:Ink.css）：
+ * 由 {{libs|js=inkplayer}} 加载（自动依赖 ink 与 MediaWiki:Ink.css）：
  *   - ink     → inkjs 2.3.0(CDN,UMD,挂到 window.inkjs)
  *   - inkplayer → 本脚本
  *
@@ -14,7 +14,7 @@
  *
  * 安全设计：
  *   - Ink JSON 是不可信数据，仅交给 inkjs 解释(Ink 脚本语言，非 JavaScript)
- *   - 仅 <<<md 围栏内的输出经 markdown-it 分词，固定标签白名单建 DOM；变量和正文只写文本
+ *   - 正文仅按白名单创建 br、hr、wbr、img、a；变量和选项只写文本
  *   - 错误消息用文本节点展示，不注入 HTML
  *   - 不 eval / new Function / document.write
  */
@@ -254,30 +254,34 @@
 		}
 	};
 
-	// ---------- Miraheze：直接读取 Inky 导出的 JSON ----------
+	// ---------- Miraheze：Inky 原生 JSON 中的受限行内 HTML ----------
 
-	var JOURNAL = "cp:md:v1"; // 冒号不是 Ink 标识符，避免占用作者变量。
-	var markdown;
+	// 沿用旧名称和 v2 存档格式。旧围栏只用于识别需要重放的故事，不再解析。
+	var JOURNAL = "cp:md:v1";
+	// 仅识别完整的字面标签，属性值必须加引号。绝不把故事交给浏览器解析 HTML。
+	var inlineTag = /<(br|hr|wbr|img|a|\/a)((?:[ \t]+[a-z][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\r\n]*"|'[^'<>\r\n]*'))*)[ \t]*(\/?)>/gi;
 
 	function hasJournal( story ) {
 		return typeof story.variablesState.$( JOURNAL ) === "string";
 	}
 
-	// 只对含独立围栏的故事，在内存中的 global decl 加一个空字符串。
-	// 这样 ToJson 能保存种子和路径，不必另存历史文字，也不用作者声明变量。
-	function prepareMarkdown( json ) {
-		function containsFence( token ) {
+	// 将种子和路径存入 ToJson；普通故事仍沿用 v1 纯文本存档。
+	function prepareStory( json ) {
+		function needsReplay( token ) {
 			if ( Array.isArray( token ) ) {
 				return token.some( function ( part, i ) {
-					return ( part === "^<<<md" && token[ i + 1 ] === "\n" ) || containsFence( part );
+					return ( part === "^<<<md" && token[ i + 1 ] === "\n" ) || needsReplay( part );
 				} );
 			}
+			if ( typeof token === "string" ) {
+				return token.charAt( 0 ) === "^" && token.search( inlineTag ) !== -1;
+			}
 			return token && typeof token === "object" && Object.keys( token ).some( function ( key ) {
-				return containsFence( token[ key ] );
+				return needsReplay( token[ key ] );
 			} );
 		}
 		var root = json.root;
-		if ( !Array.isArray( root ) || !containsFence( root ) ) {
+		if ( !Array.isArray( root ) || !needsReplay( root ) ) {
 			return;
 		}
 		var named = root[ root.length - 1 ] || {};
@@ -287,129 +291,127 @@
 		root[ root.length - 1 ] = named;
 	}
 
-	// inkjs 2.3.0：Continue 的文本已丢失标题、缩进和插值边界。
-	// 取同一次输出流：原文字串属于容器，EvalOutput 新建的值没有 parent。
-	// 标签（BeginTag=24、EndTag=25）会附到下一行，可能正好是闭围栏。
-	function markdownLine( story, block ) {
-		var line = "";
-		var hashes = "";
-		var tag = null;
-		function placeholder( value ) {
-			return "\uE000" + ( block.values.push( value ) - 1 ) + "\uE001";
+	function resourceUrl( value, image ) {
+		if ( !value || /[\x00-\x20\x7f\\]/.test( value ) || !/^(?:\/(?!\/)|https:\/\/|[?#])/i.test( value ) ) {
+			return null;
 		}
-		story.state.outputStream.forEach( function ( item ) {
-			if ( item.commandType === 24 ) {
-				hashes += "#";
-				tag = "";
-			} else if ( item.commandType === 25 ) {
-				if ( tag ) {
-					block.lines.push( hashes + " " + tag );
-					hashes = "";
-				}
-				tag = null;
-			} else if ( typeof item.value === "string" && !item.isNewline ) {
-				var part = item.parent ? item.value.replace( /\uE000/g, placeholder ) : placeholder( item.value );
-				if ( tag === null ) {
-					line += part;
-				} else {
-					tag += part;
-				}
+		try {
+			var url = new URL( value, window.location.href );
+			var local = url.origin === window.location.origin;
+			if ( url.username || url.password || ( url.protocol !== "https:" && !( local && url.protocol === "http:" ) ) ) {
+				return null;
 			}
-		} );
-		// 行首的 - 会被 Ink 编译为匿名聚集点 g-N。只把进入它的第一行视为列表项。
-		var container = story.state.previousPointer.container;
-		if ( container && container !== block.container && /^g-\d+$/.test( container.name ) &&
-			line !== ">>>" && line !== "<<<md" ) {
-			line = "- " + line;
+			if ( image && ( /^[?#]/.test( value ) || ( !local &&
+				( url.origin !== "https://static.wikitide.net" || !url.pathname.startsWith( "/cubeprojectionwiki/" ) ) ) ) ) {
+				return null;
+			}
+			return url;
+		} catch ( e ) {
+			return null;
 		}
-		block.container = container;
-		return line;
 	}
 
-	// Markdown 分词时看不到变量值；分词后才以文本填入，不能构造语法或围栏。
-	function markdownBlock( block, plain ) {
-		var values = block.values;
-		function text( content ) {
-			return content.replace( /\uE000(\d+)\uE001/g, function ( marker, index ) {
-				return index < values.length ? values[ index ] : marker;
+	// 仅复制明确允许的属性。无效链接保留标签内文字，无效图片保留替代文字。
+	function appendTag( parent, line, tag ) {
+		var name = tag.name;
+		if ( name === "br" || name === "hr" || name === "wbr" ) {
+			element( parent, name, "" );
+		} else if ( name === "/a" && tag.paired ) {
+			return line;
+		} else if ( name === "img" || tag.paired ) {
+			var attrs = Object.create( null );
+			tag.attrs.replace( /([\w:.-]+)[ \t]*=[ \t]*("[^"]*"|'[^']*')/g, function ( match, key, value ) {
+				attrs[ key.toLowerCase() ] = value.slice( 1, -1 ).replace( /&amp;/g, "&" );
+				return match;
 			} );
-		}
-		var source = block.lines.join( "\n" );
-		var root = document.createElement( "div" );
-		root.className = "ink-md";
-		if ( plain || !window.markdownit ) {
-			if ( !plain ) {
-				log( "markdown-it 未加载，按纯文本显示" );
+			var image = name === "img";
+			var url = resourceUrl( image ? attrs.src : attrs.href, image );
+			if ( !url ) {
+				if ( image && attrs.alt ) {
+					parent.appendChild( document.createTextNode( attrs.alt ) );
+				}
+				return parent;
 			}
-			element( root, "pre", "", text( source ) );
-			return root;
-		}
-		if ( !markdown ) {
-			markdown = window.markdownit( { html: false, linkify: false } )
-				.disable( [ "link", "image", "autolink", "reference", "entity", "strikethrough" ] );
-		}
-		// 不使用 render()，不接受故事提供的 HTML、属性、链接或图片。
-		function append( parent, tokens ) {
-			var node = parent;
-			tokens.forEach( function ( token ) {
-				if ( token.hidden ) {
-					return;
+			var node = element( parent, name, "" );
+			if ( attrs.title ) {
+				node.title = attrs.title;
+			}
+			if ( !image ) {
+				node.href = url.href;
+				if ( url.origin !== window.location.origin ) {
+					node.target = "_blank";
+					node.rel = "noopener noreferrer";
 				}
-				if ( token.type === "inline" ) {
-					append( node, token.children );
-				} else if ( token.type === "fence" || token.type === "code_block" ) {
-					element( element( node, "pre", "" ), "code", "", text( token.content ) );
-				} else if ( token.type === "code_inline" ) {
-					element( node, "code", "", text( token.content ) );
-				} else if ( token.type === "softbreak" || token.type === "hardbreak" || token.type === "hr" ) {
-					element( node, token.type === "hr" ? "hr" : "br", "" );
-				} else if ( /^(p|h[1-6]|strong|em|ul|ol|li|blockquote|table|thead|tbody|tr|th|td)$/.test( token.tag ) ) {
-					node = token.nesting === 1 ? element( node, token.tag, "" ) : node.parentNode;
-				} else if ( token.content ) {
-					node.appendChild( document.createTextNode( text( token.content ) ) );
+				return node;
+			}
+			node.alt = attrs.alt || "";
+			[ "width", "height" ].forEach( function ( key ) {
+				if ( /^[1-9]\d{0,3}$/.test( attrs[ key ] ) ) {
+					node[ key ] = Number( attrs[ key ] );
 				}
 			} );
+			node.loading = "lazy";
+			node.referrerPolicy = "no-referrer";
+			node.src = url.href;
+		} else {
+			parent.appendChild( document.createTextNode( tag.raw ) );
 		}
-		append( root, markdown.parse( source, {} ) );
-		return root;
+		return parent;
+	}
+
+	function appendLine( parent, story, output ) {
+		var tags = [];
+		var open = null;
+		var marker = "\uFFFC";
+		function collect( raw, name, attrs, slash ) {
+			name = name.toLowerCase();
+			var tag = { name: name, attrs: attrs, raw: raw };
+			if ( name === "a" ) {
+				open = slash ? null : tag;
+			} else if ( name === "/a" && open && !attrs && !slash ) {
+				tag.paired = open.paired = true;
+				open = null;
+			} else if ( name === "hr" ) {
+				open = null;
+			}
+			tags.push( tag );
+			return marker;
+		}
+
+		// inkjs 2.3.0：只有来自原文容器的字串才可产生标签。插值不参与分词，
+		// 也不能拼接标签或属性。跳过 Ink 自己的 # 标签，沿用引擎的空白处理。
+		if ( output.indexOf( "<" ) < 0 || output.indexOf( marker ) !== -1 ) {
+			Renderer.appendText( parent, output );
+			return;
+		}
+		var text = "";
+		var inTag = false;
+		story.state.outputStream.forEach( function ( item ) {
+			if ( item.commandType === 24 || item.commandType === 25 ) {
+				inTag = item.commandType === 24;
+			} else if ( !inTag && typeof item.value === "string" ) {
+				text += item.parent ? item.value.replace( inlineTag, collect ) : item.value;
+			}
+		} );
+		if ( !tags.length ) {
+			Renderer.appendText( parent, output );
+			return;
+		}
+		var line = element( parent, "div", "ink-line" );
+		var node = line;
+		story.state.CleanOutputWhitespace( text ).replace( /\n$/, "" ).split( marker ).forEach( function ( part, i ) {
+			if ( i > 0 ) {
+				node = appendTag( node, line, tags[ i - 1 ] );
+			}
+			if ( part ) {
+				node.appendChild( document.createTextNode( part ) );
+			}
+		} );
 	}
 
 	function appendTurn( parent, story ) {
-		var enabled = hasJournal( story );
-		var block = null;
-		function finish( reason ) {
-			if ( reason ) {
-				log( "Markdown 块异常，按普通文本显示：", reason );
-			}
-			parent.appendChild( markdownBlock( block, !!reason ) );
-			block = null;
-		}
 		while ( story.canContinue ) {
-			var output = story.Continue();
-			if ( !block ) {
-				// 只有源码中的独立字面行能开块，变量输出同名文本无效。
-				if ( enabled && output.trim() === "<<<md" && story.state.outputStream.some( function ( item ) {
-					return item.parent && item.value === "<<<md";
-				} ) ) {
-					block = { lines: [], values: [], container: story.state.previousPointer.container };
-				} else {
-					Renderer.appendText( parent, output );
-				}
-				continue;
-			}
-			var line = markdownLine( story, block );
-			if ( line === ">>>" ) {
-				finish();
-			} else if ( line === "<<<md" ) {
-				finish( "起始标记重复" );
-				block = { lines: [], values: [], container: story.state.previousPointer.container };
-			} else {
-				// 可选的 │ 占住空行或保护代码缩进，避免 Inky 在导出时删掉。
-				block.lines.push( line.replace( /^│/, "" ) );
-			}
-		}
-		if ( block ) {
-			finish( "缺少结束标记 >>>" );
+			appendLine( parent, story, story.Continue() );
 		}
 	}
 
@@ -764,12 +766,9 @@
 		Renderer.appendText( dom.storyEl, "正在加载游戏…" );
 		Loader.loadSource( href )
 			.then( function ( json ) {
-				prepareMarkdown( json );
+				prepareStory( json );
 				source = json;
 				var initial = new inkjs.Story( source );
-				return hasJournal( initial ) ? waitFor( "markdownit", 8000 ).then( function () { return initial; } ) : initial;
-			} )
-			.then( function ( initial ) {
 				try {
 					var raw = localStorage.getItem( prefix + "auto" );
 					if ( raw !== null ) {
@@ -812,7 +811,7 @@
 
 	// ---------- 入口 ----------
 
-	// Common.js 并行加载依赖。没有 Markdown 的故事不等待分词器。
+	// Common.js 并行加载脚本，等待 inkjs 运行时就绪。
 	function waitFor( name, timeoutMs ) {
 		return new Promise( function ( resolve ) {
 			if ( window[ name ] ) {

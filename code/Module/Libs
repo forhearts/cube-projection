@@ -71,14 +71,10 @@ local LIBRARIES = {
 			url = 'https://cdn.jsdelivr.net/npm/inkjs@2.3.0/dist/ink.js',
 			depends = {}
 		},
-		markdownit = {
-			url = 'https://cdn.jsdelivr.net/npm/markdown-it@15.2.2/dist/browser/markdown-it.umd.min.js',
-			depends = {}
-		},
 		inkplayer = {
 			page = 'MediaWiki:Ink.js',
-			version = '4',
-			depends = { js = { 'ink', 'markdownit' }, css = { 'inkplayer' } }
+			version = '5',
+			depends = { js = { 'ink' }, css = { 'inkplayer' } }
 		},
 		navaccount = {
 			-- 站内页面：导航栏账户项（MediaWiki:NavAccount.js，action=raw 输出）
@@ -115,7 +111,7 @@ local LIBRARIES = {
 	css = {
 		inkplayer = {
 			page = 'MediaWiki:Ink.css',
-			version = '2',
+			version = '3',
 			depends = {}
 		},
 		forum = {

@@ -19,8 +19,7 @@
 <tr><td><code>bootstrap</code></td><td>Bootstrap 5 完整包</td><td>jsdelivr</td></tr>
 <tr><td><code>stimulus</code></td><td>Stimulus 3（ES module，挂到 window.Stimulus）</td><td>jsdelivr</td></tr>
 <tr><td><code>ink</code></td><td>Ink 互动叙事运行时 inkjs 2.3.0</td><td>jsdelivr</td></tr>
-<tr><td><code>markdownit</code></td><td>Markdown 分词器 markdown-it 15.2.2</td><td>jsdelivr</td></tr>
-<tr><td><code>inkplayer</code></td><td>Ink 阅读器，自动加载 <code>ink</code>、<code>markdownit</code> 和阅读区样式</td><td>站内</td></tr>
+<tr><td><code>inkplayer</code></td><td>Ink 阅读器，自动加载 <code>ink</code> 和阅读区样式</td><td>站内</td></tr>
 <tr><td><code>forum</code></td><td>[[论坛:首页|观测者论坛]]：检查标题与发帖权限，按标题或发起人筛选本页，并用 Comments 统计回复</td><td>站内</td></tr>
 <tr><td><code>archive</code></td><td>观测档案库（API 拉取分类成员 + 搜索/排序/过滤）</td><td>站内</td></tr>
 <tr><td><code>navaccount</code></td><td>导航栏账户项（已登录→用户页，未登录→创建账户）</td><td>站内</td></tr>
@@ -77,19 +76,21 @@ lemonade, night, coffee, winter</pre>
 <p>再次打开同一故事时自动续读。点击「存档」可另存三个分支点，使用书本图标读档，恢复正文、位置和选项。旧版单存档显示在第一槽，无法补回旧档中没有记录的正文。存档只保存在当前浏览器，清除站点数据会删除存档。若修改故事导致旧档不兼容，请更换 JSON 地址。</p>
 <p>默认阅读区高度为 <code>min(65vh, 42rem)</code>。可在挂载点的样式中设置 <code>--ink-height</code>、<code>--ink-font</code>、<code>--ink-paper</code>、<code>--ink-text</code> 和 <code>--ink-accent</code>，调整高度、字体、背景色、文字色和强调色。</p>
 
-<h3>可选：在正文中排版</h3>
-<p>在 Inky 里用独占一行的 <code>&lt;&lt;&lt;md</code> 和 <code>&gt;&gt;&gt;</code> 包住需要排版的部分。照常导出、上传同一个 JSON，页面写法不变。围栏外的正文和选项仍是纯文本。</p>
+<h3>正文中的受限 HTML</h3>
+<p>直接在 Inky 正文里写标签，无需围栏。原有 Markdown 围栏不再排版，请删除围栏并把分隔线改成 <code>&lt;hr&gt;</code>。照常导出、上传一个 JSON 即可。</p>
 <pre>VAR gold = 50
-你凑近看了看告示牌。
-&lt;&lt;&lt;md
-## 悬赏公告
-报酬：**{gold}** 金币。
-- 目标：找回失踪的猫
-- 备注：*切勿惊动城卫队*
-&gt;&gt;&gt;
+悬赏公告&lt;br&gt;报酬：{gold} 金币
+&lt;hr&gt;
+&lt;a href="/首页" title="站内导航"&gt;返回首页&lt;/a&gt;
+&lt;img src="/Special:FilePath/Icon-logo.svg" alt="站点徽标" width="96" height="96"&gt;
+&lt;a href="https:\/\/www.mediawiki.org/"&gt;外部资料&lt;/a&gt;
 * [离开] -&gt; END</pre>
-<p>支持标题、列表、引用、粗体、斜体、行内及围栏代码、表格。变量用 <code>{变量名}</code>，值只显示为文字。选项、跳转和计算请放在围栏外。不会启用 HTML、链接或图片。</p>
-<p>Inky 会先解析 Ink 语法。表格的每个竖线写成 <code>\|</code>，代码中的字面花括号写成 <code>\{</code> 和 <code>\}</code>。若列表影响分支层级，用 <code>\- </code> 代替行首的减号。要保留空行或代码缩进，在该行最前面加一个 <code>│</code>，阅读器会去掉这个字符。</p>
-<p>含围栏的故事读档时按存档中的随机种子和选择顺序重建正文，不另存历史文案。从普通故事改为含围栏的版本时，请使用新的 JSON 地址。</p>
+<ul>
+<li><code>&lt;br&gt;</code> 换行，<code>&lt;hr&gt;</code> 分隔，<code>&lt;wbr&gt;</code> 允许长词在此处断行。空元素也可写成 <code>&lt;br /&gt;</code> 等形式。</li>
+<li><code>&lt;img&gt;</code> 只加载本站路径或本站的 <code>https://static.wikitide.net/cubeprojectionwiki/</code> 图片。支持 <code>src</code>、<code>alt</code>、<code>title</code> 和正整数 <code>width</code>、<code>height</code>（最多四位）。建议填写替代文字和尺寸，减少加载时的跳动。</li>
+<li><code>&lt;a&gt;</code> 和 <code>&lt;/a&gt;</code> 必须在同一行，不可嵌套。支持 <code>href</code> 和 <code>title</code>。站内地址以 <code>/</code>、<code>?</code> 或 <code>\#</code> 开头，HTTPS 外链自动在新标签页打开。</li>
+</ul>
+<p>属性值用单引号或双引号包住。Inky 会将 <code>//</code> 解析为注释、<code>#</code> 解析为标签，所以外链要写 <code>https:\/\/</code>，锚点写 <code>\#</code>。站内路径如 <code>/首页</code> 不必转义。</p>
+<p>变量可用于正文和链接文字，如 <code>&lt;a href="/首页"&gt;{gold} 金币&lt;/a&gt;</code>，不能用来拼标签或属性。选项始终是纯文本。不启用其他标签、样式或事件属性。含标签的故事读档时按存档中的随机种子和选择顺序重建正文，不另存 HTML；从普通故事改为含标签的版本时，请使用新的 JSON 地址。</p>
 
 {{docs/end}}

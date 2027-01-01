@@ -1,5 +1,7 @@
 ## Why
 
+> 历史变更：后续变更 `ink-restricted-html` 取代此处的 Markdown 围栏排版方案，沿用单 JSON 上传与存档协议。
+
 方之投影的互动小说已经通过 Miraheze 模块子页分发 Inky 导出的 JSON。作者希望在同一个故事中排版告示、信件和代码，仍只上传一份 JSON，读者也能继续使用原有的自动续读和三个存档槽。
 
 ## What Changes
