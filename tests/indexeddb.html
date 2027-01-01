@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>页面 IndexedDB 回归测试</title>
+<pre id="result">测试中…</pre>
+<script>
+// 从仓库根目录运行 python -m http.server，打开 /tests/indexeddb.html。
+// 各页独立执行真实 Common.js，在同一浏览器源下读写临时数据库。
+const result = document.querySelector('#result');
+const source = new URL('../code/MediaWiki/Common.js', location.href);
+const prefix = `cp-test-${Date.now()}-`;
+const names = new Set();
+let passed = 0;
+function check(ok, label) {
+  if (!ok) throw Error(label);
+  passed++;
+}
+
+async function rejects(promise, label) {
+  await promise.then(() => { throw Error(label); }, () => { passed++; });
+}
+
+function drop(name) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = resolve;
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(Error('未释放数据库：' + name));
+  });
+}
+
+async function page(title, {url, libs = false} = {}) {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  if (url) frame.src = '?fixture';
+  await new Promise(resolve => {
+    frame.onload = resolve;
+    document.body.append(frame);
+  });
+  const win = frame.contentWindow;
+  const doc = frame.contentDocument;
+  if (url) win.history.replaceState(null, '', url);
+  if (libs) {
+    doc.body.innerHTML = `<aside></aside><div class="mw-parser-output">
+      <span class="mw-use-resource" data-cleanup="true">{"js":["demo.js"]}</span></div>`;
+  }
+  let run, injected;
+  win.mw = {
+    config: { get: key => key === 'wgPageName' ? title : null },
+    loader: {
+      using: () => ({ then(fn) { run = fn; } }),
+      getScript() { injected = win.cpDB; return Promise.resolve(); }
+    },
+    log: Object.assign(() => {}, { error: console.error, warn: console.warn })
+  };
+  const factory = win.indexedDB;
+  const open = factory.open.bind(factory);
+  let accessed = false;
+  const opens = [];
+  Object.defineProperty(win, 'indexedDB', {
+    configurable: true,
+    get() { accessed = true; return factory; }
+  });
+  factory.open = (name, version) => {
+    if (!name.includes(prefix)) throw Error('测试不得操作非临时库：' + name);
+    opens.push(name);
+    names.add(name);
+    return open(name, version);
+  };
+  await new Promise((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.onload = resolve;
+    script.onerror = reject;
+    script.src = source;
+    doc.head.append(script);
+  });
+  await run();
+  check(win.cpDB && !accessed, '首次操作前不访问存储');
+  if (libs) check(injected === win.cpDB && !doc.querySelector('aside'), '清理后页面脚本可直接接入');
+  return {db: win.cpDB, win, opens};
+}
+
+async function main() {
+  const a = prefix + 'a';
+  const first = await page(`/${a}/b`, {libs: true, url: '/wiki/错误标题?title=b'});
+  const db = first.db;
+  check(db.root === a && Object.isFrozen(db), '优先按完整标题分区');
+  check((await page('Tool:示例/一')).db.root === 'Tool:示例', '保留命名空间');
+  check((await page('A%2FB/c')).db.root === 'A%2FB', '规范标题不二次解码');
+  for (const [url, root] of [
+    ['/a/c/d?title=b#b', 'a'], ['/b', 'b'], ['/', '/'],
+    ['/wiki/%E4%BD%9C%E5%93%81%20A%2Fb', '作品_A'],
+    ['/w/index.php?title=作品_A%2Fc&action=view', '作品_A']
+  ]) {
+    check((await page(null, {url})).db.root === root, '路径解析：' + url);
+  }
+
+  const progress = {chapter: 3, flags: [false, true], time: new Date(123)};
+  const values = await Promise.all([db.set('save', progress), db.set('part/key', 0)]);
+  check(first.opens.length === 1 && values[0] === 'save', '首次并发调用只开库一次');
+  progress.chapter = 4;
+  const parentDB = (await page(a)).db;
+  const sibling = (await page(`/${a}/c`)).db;
+  const deep = (await page(`${a}/c/d`)).db;
+  const saved = await sibling.get('save');
+  check(saved.chapter === 3 && saved.flags[1] && saved.time.getTime() === 123, '同根共享结构化克隆值');
+  check(await parentDB.has('save') && await deep.get('part/key', 1) === 0, '根页和深层子页共享');
+  await deep.set('save', 5);
+  check(await db.get('save') === 5, '覆盖对同根页面可见');
+  for (const value of [false, '', null]) {
+    await db.set('value', value);
+    check(await sibling.has('value') && await sibling.get('value', 1) === value, '假值不是缺失');
+  }
+  await sibling.delete('value');
+  check(!await db.has('value') && await db.get('value') === undefined &&
+    await db.get('value', 7) === 7, '删除及缺省值');
+
+  const b = (await page('/' + prefix + 'b')).db;
+  const ab = (await page(a + 'b')).db;
+  check(!await b.has('save') && !await ab.has('save'), '不同根和相似前缀都隔离');
+  await b.set('save', 9);
+  await ab.set('save', 10);
+  check(await db.get('save') === 5 && (await b.keys()).join() === 'save', '同名键和枚举隔离');
+  await b.delete('save');
+  check(await db.has('save') && await ab.has('save'), '删除不越界');
+  await parentDB.clear();
+  check(!(await sibling.keys()).length && await ab.get('save') === 10, '清空只作用于当前根');
+
+  await rejects(db.set('', 1), '空键');
+  await rejects(db.delete(1), '非字符串键');
+  await rejects(db.set('bad', undefined), '禁止写入 undefined');
+  await rejects(db.set('bad', () => {}), '不可克隆的值');
+  const proto = first.win.IDBObjectStore.prototype;
+  const put = proto.put;
+  proto.put = function (...args) {
+    const req = put.apply(this, args);
+    req.onsuccess = () => req.transaction.abort();
+    return req;
+  };
+  await rejects(db.set('aborted', 1), '写请求成功但事务中止时不能报成功');
+  proto.put = put;
+  check(!await sibling.has('aborted'), '中止的写入没有提交');
+  await drop(first.opens[0]);
+  await db.set('again', 1);
+  check(first.opens.length === 2 && await sibling.get('again') === 1, '版本变更后各页重新连接');
+
+  const retry = await page(prefix + 'retry');
+  const descriptor = Object.getOwnPropertyDescriptor(retry.win, 'indexedDB');
+  Object.defineProperty(retry.win, 'indexedDB', {
+    configurable: true, get() { throw new DOMException('拒绝访问', 'SecurityError'); }
+  });
+  await rejects(retry.db.get('k', 0), '读取失败不应返回默认值');
+  Object.defineProperty(retry.win, 'indexedDB', descriptor);
+  check(await retry.db.get('k', 1) === 1, '权限恢复后可重试');
+}
+
+if (window === parent) {
+  main().finally(async () => {
+    document.querySelectorAll('iframe').forEach(frame => frame.remove());
+    await Promise.all([...names].map(drop));
+  }).then(() => { result.textContent = 'PASS ' + passed; })
+    .catch(err => { result.textContent = 'FAIL ' + (err.stack || err); });
+}
+</script>
+</html>

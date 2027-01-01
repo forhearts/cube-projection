@@ -4,7 +4,7 @@
 <div class="hero-content text-left">
 <div class="max-w-3xl">
 <h1 class="text-3xl font-bold">页面编写指南</h1>
-<p class="py-4 text-base-content/70">如何在本站使用模板系统编写页面：加载库、自定义 head、清理界面。</p>
+<p class="py-4 text-base-content/70">如何在本站加载库、自定义 head、清理界面，以及在浏览器中保存页面数据。</p>
 </div>
 </div>
 </div>
@@ -53,8 +53,8 @@
 
 ; js
 : 要加载的 JS 库，多个用英文逗号分隔。可选，默认不加载。
-: 目前可用：<code>tailwind</code>、<code>bootstrap</code>、<code>stimulus</code>、<code>archive</code>、<code>navaccount</code>
-: 所有库均直接引用 CDN（jsdelivr），本站不托管第三方 JS/CSS 文件。
+: 例如 <code>tailwind</code>、<code>bootstrap</code>、<code>stimulus</code>、<code>datastar</code>、<code>archive</code>、<code>navaccount</code>。
+: 第三方库直接引用 CDN（jsdelivr），站内脚本从 MediaWiki 命名空间加载。
 
 ; css
 : 要加载的 CSS 库，多个用英文逗号分隔。可选，默认不加载。
@@ -159,6 +159,44 @@ Common.js 在清理后合并这些元素。插入之前还会过滤脚本等危�
 <div class="alert alert-success my-4">
 <span><strong>实现说明</strong><br/><nowiki>{{replace}}</nowiki> 由 [[Module:Replace]]（Lua）校验选择器，内容由 MediaWiki 正常解析；Common.js 读取隐藏的 <code>.mw-replace</code> 声明并完成替换或原位添加。页面禁用 JavaScript 时声明保持隐藏，内容不会显示。</span>
 </div>
+
+<h2 id="sec-indexeddb">用 IndexedDB 保存页面数据</h2>
+
+[[MediaWiki:Common.js]] 在加载页面脚本之前就提供了 <code>window.cpDB</code>。不必声明数据库依赖或手动开库。第一次读写时才会打开数据库。
+
+同一个浏览器里，<code>/a</code>、<code>/a/b</code> 和 <code>/a/c</code> 共享数据，<code>/b</code> 使用独立的数据库。分区取 Wiki 完整标题的第一段，包含命名空间，不含网址里的 <code>/wiki/</code>。用 <code>cpDB.root</code> 可以查看当前分区。
+
+; 在页面源码中直接使用
+: 例如，在作品的某个章节记录进度，在同一作品的目录页显示进度。下面两段分别放到两个页面。这里的 <code>datastar</code> 负责执行 <code>data-init</code>，不是数据库依赖。
+
+<pre>{{libs|js=datastar}}
+&lt;span data-init="window.cpDB.set('chapter', 3).then(function(){ el.textContent = '已保存' }).catch(function(){ el.textContent = '保存失败' })"&gt;保存中…&lt;/span&gt;</pre>
+
+<pre>{{libs|js=datastar}}
+上次读到：第 &lt;span data-init="window.cpDB.get('chapter', 1).then(function(n){ el.textContent = n }).catch(function(){ el.textContent = '?' })"&gt;…&lt;/span&gt; 章</pre>
+
+; 在站内 JS 中使用
+: 所有方法都返回 Promise。在异步函数中用 <code>await</code> 等待事务提交；存储权限受限、空间不足等错误需要单独处理。
+
+<pre>async function saveProgress() {
+  try {
+    await cpDB.set('reader:progress', { chapter: 3, page: 12 });
+  } catch (err) {
+    console.warn('进度未保存', err);
+  }
+}</pre>
+
+<table>
+<tr><th>调用</th><th>作用</th></tr>
+<tr><td><code>set(key, value)</code></td><td>新增或覆盖，提交成功后返回键。支持对象、数组等可结构化克隆的值，不支持 undefined。</td></tr>
+<tr><td><code>get(key, 默认值)</code></td><td>仅在键不存在时返回默认值，省略则返回 undefined。已保存的 0、false、空字符串和 null 都会原样返回。</td></tr>
+<tr><td><code>has(key)</code></td><td>检查键是否存在。</td></tr>
+<tr><td><code>delete(key)</code></td><td>删除指定键。</td></tr>
+<tr><td><code>keys()</code></td><td>列出当前根目录下的所有键。</td></tr>
+<tr><td><code>clear()</code></td><td>清空当前根目录<strong>所有页面</strong>的数据。只想删除一项时用 delete。</td></tr>
+</table>
+
+键必须是非空字符串。同一根目录下的不同组件可用 <code>reader:</code>、<code>settings:</code> 等前缀避免重名。数据只保存在当前浏览器，不按登录账号隔离，也不会同步到其他设备。清除站点数据会丢失记录。分区只用于避免重名，同源脚本仍可访问数据库，请勿保存秘密信息。
 
 <h2 id="sec-4">导航栏</h2>
 

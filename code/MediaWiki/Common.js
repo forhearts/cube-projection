@@ -1,6 +1,6 @@
 /*global mw*/
 /**
- * Common.js — libs 资源注入器 + cleanup + rehead（精简版）
+ * Common.js — libs 资源注入器 + cleanup + rehead + 页面 IndexedDB
  *
  * 自动识别页面中由 {{libs}} 模板输出的 .mw-use-resource 元素，
  * 读取 data-libs（Module:Libs 生成的 JSON，含 js/css URL 列表）并注入。
@@ -14,7 +14,7 @@
  *   - head 内容校验与 HTML 生成 → Module:Rehead（Lua）
  *   - 元素替换的选择器校验与声明属性 → Module:Replace（Lua），内容由 MediaWiki 正常解析
  *   - 本文件只负责：读取 JSON、注入资源、cleanup、把 Lua 生成的 head HTML 插入 DOM、
- *     执行 {{replace}} 的元素替换或原位补充
+ *     执行 {{replace}} 的元素替换或原位补充、提供浏览器本地存储 cpDB
  *
  * 性能设计：
  *   - JS 统一走 mw.loader.getScript，交由 RL 管理缓存与去重。
@@ -26,6 +26,137 @@
 	"use strict";
 
 	var LIB_TAG = "data-cp-libs";
+
+	// 使用完整标题（含命名空间），而非显示标题、资源地址或 /wiki/ 路由前缀。
+	function pageRoot() {
+		var title = mw.config && mw.config.get( "wgPageName" );
+		if ( !title ) {
+			var path = location.pathname;
+			if ( /^\/(?:w\/)?index\.php$/.test( path ) ) {
+				title = new URLSearchParams( location.search ).get( "title" );
+			} else {
+				try {
+					title = decodeURIComponent( path.replace( /^\/wiki\//, "/" ) );
+				} catch ( e ) {
+					return null;
+				}
+			}
+		}
+		if ( !title ) {
+			return null;
+		}
+		return title.replace( /^\/+/, "" ).split( "/", 1 )[ 0 ].replace( / /g, "_" ) || "/";
+	}
+
+	function createPageDB( root ) {
+		var connection;
+
+		// 并发首次调用共用一次打开请求。未使用 cpDB 的页面不触碰 IndexedDB。
+		function open() {
+			if ( connection ) {
+				return connection;
+			}
+			var pending = new Promise( function ( resolve, reject ) {
+				if ( !root || !window.indexedDB ) {
+					reject( new Error( "当前页面无法使用 IndexedDB" ) );
+					return;
+				}
+				var request = window.indexedDB.open( "cp:root:" + root, 1 );
+				request.onupgradeneeded = function () {
+					request.result.createObjectStore( "kv" );
+				};
+				request.onerror = function () {
+					reject( request.error );
+				};
+				request.onblocked = function () {
+					reject( new Error( "IndexedDB 被其他页面阻塞，请关闭旧页面后重试" ) );
+				};
+				request.onsuccess = function () {
+					var db = request.result;
+					if ( connection !== pending ) {
+						// 已因阻塞报错的请求仍可能稍后成功。
+						db.close();
+						return;
+					}
+					db.onversionchange = db.onclose = function () {
+						db.close();
+						connection = null;
+					};
+					resolve( db );
+				};
+			} );
+			connection = pending;
+			pending.catch( function () {
+				connection = null;
+			} );
+			return pending;
+		}
+
+		function transact( mode, send ) {
+			return open().then( function ( db ) {
+				return new Promise( function ( resolve, reject ) {
+					var tx = db.transaction( "kv", mode );
+					var request = send( tx.objectStore( "kv" ) );
+					// 写请求成功后事务仍可能因配额等原因中止。
+					tx.oncomplete = function () {
+						resolve( request.result );
+					};
+					tx.onabort = function () {
+						reject( tx.error || new Error( "IndexedDB 事务已中止" ) );
+					};
+				} );
+			} );
+		}
+
+		function withKey( key, mode, send ) {
+			if ( typeof key !== "string" || !key ) {
+				return Promise.reject( new TypeError( "cpDB 的键必须是非空字符串" ) );
+			}
+			return transact( mode, send );
+		}
+
+		return Object.freeze( {
+			root: root,
+			get: function ( key, fallback ) {
+				return withKey( key, "readonly", function ( store ) {
+					return store.get( key );
+				} ).then( function ( value ) {
+					return value === undefined ? fallback : value;
+				} );
+			},
+			set: function ( key, value ) {
+				if ( value === undefined ) {
+					return Promise.reject( new TypeError( "cpDB 不能保存 undefined" ) );
+				}
+				return withKey( key, "readwrite", function ( store ) {
+					return store.put( value, key );
+				} );
+			},
+			has: function ( key ) {
+				return withKey( key, "readonly", function ( store ) {
+					return store.count( key );
+				} ).then( Boolean );
+			},
+			delete: function ( key ) {
+				return withKey( key, "readwrite", function ( store ) {
+					return store.delete( key );
+				} );
+			},
+			keys: function () {
+				return transact( "readonly", function ( store ) {
+					return store.getAllKeys();
+				} );
+			},
+			clear: function () {
+				return transact( "readwrite", function ( store ) {
+					return store.clear();
+				} );
+			}
+		} );
+	}
+
+	// 比所有并行加载的页面脚本更早就绪，普通页面无需声明 {{libs}}。
+	window.cpDB = createPageDB( pageRoot() );
 
 	/**
 	 * 分别清理 head 与 body，避免把要保留的 head 元素移进正文。

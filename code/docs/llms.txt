@@ -79,7 +79,7 @@ Execution order:
 
 URL generation, HTML generation, selector validation, and security validation all
 happen in Lua modules. Common.js only does what must happen in the browser: DOM
-injection, cleanup, rehead, element replacement.
+injection, cleanup, rehead, element replacement and local IndexedDB access.
 
 ### Namespaces Used
 
@@ -144,6 +144,30 @@ Registered CSS libraries:
 - `bootstrap` — Bootstrap 5 CSS
 - `bulma` — Bulma 1.0
 - `milligram` — Milligram 1.4
+
+---
+
+## 页面本地存储（IndexedDB）
+
+`code/MediaWiki/Common.js` 在加载页面脚本前提供 `window.cpDB`，不需要
+`{{libs}}` 存储依赖或初始化。首次调用才开库。Wiki 源码里不能写脚本标签，
+可用 `{{libs|js=datastar}}` 的 `data-init` 调用它，见 Docs:guide/page-authoring#sec-indexeddb。
+
+```js
+// 在异步函数中调用；写入提交后才返回。
+try {
+  await cpDB.set('reader:progress', { chapter: 3 });
+  const progress = await cpDB.get('reader:progress', { chapter: 1 });
+  console.log(cpDB.root, progress.chapter);
+} catch (err) {
+  console.warn('无法访问本地进度', err);
+}
+```
+
+- 分区取规范完整标题（含命名空间）的第一段，忽略开头的斜杠和 Wiki 路由前缀。`/a`、`/a/b`、`/a/c` 共享，`/b` 独立。只读属性 `root` 显示分区名。
+- 所有方法返回 Promise。键为非空字符串；`set(key, value)` 写入可结构化克隆的非 undefined 值并返回键。`get(key, fallback)` 只在缺失时返回 fallback（省略为 undefined）。存储失败会拒绝 Promise。
+- `has(key)` 判断是否存在，`delete(key)` 删除单项，`keys()` 列出键，`clear()` 清空整个根目录，包含所有子页面。建议同根的不同组件使用不同键前缀。
+- 数据只在本浏览器保存，不按账号隔离。分区不是同源脚本间的安全边界。现有 Ink 和 Agent API 的 localStorage 格式不变。
 
 ---
 
