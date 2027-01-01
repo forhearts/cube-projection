@@ -11,4 +11,4 @@
 
 ## 3. 发布
 
-- [ ] 3.1 经浏览器控制台提交到 wiki 并在线验证：按 `code/MediaWiki/Common.js` → MediaWiki:Common.js、`code/docs/guide/page-authoring` → Docs:guide/page-authoring、`code/docs/llms.txt` → Docs:llms.txt 的顺序提交。用临时键在同根两个页面及不同根页面验证共享和隔离，删除测试键，核对文档与页面渲染。
+- [x] 3.1 经浏览器控制台提交到 wiki 并在线验证：按 `code/MediaWiki/Common.js` → MediaWiki:Common.js（修订 564）、`code/docs/guide/page-authoring` → Docs:Guide/page-authoring（修订 565）、`code/docs/llms.txt` → Docs:Llms.txt（修订 566）的顺序提交。三个页面均已核对源码与渲染。Docs:Guide/page-authoring 写入的临时键可在 Docs:Guide/quickstart 读取，在 Docs:Llms.txt 不可见；删除后已在同根页面确认键不存在。
