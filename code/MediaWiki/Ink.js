@@ -9,6 +9,9 @@
  * 游戏 JSON 在 Miraheze 的模块子页保存，rehead 的 link 指向原始内容：
  *   {{rehead|link=ink-game:/w/index.php?title=模块:作品名/main.json&action=raw}}
  *
+ *   <div class="ink-mount" data-ink="auto" data-ink-storage="indexeddb"></div>
+ *   作者省略 data-ink-storage 时使用 localStorage。
+ *
  * 管线：<link rel="ink-game" href=...> → InkGameLoader → fetch → JSON
  *       → new inkjs.Story(json) → InkStory(adapter) → InkRenderer → DOM
  *
@@ -509,11 +512,12 @@
 
 	// ---------- 阅读进度存储 ----------
 
-	function createSaveStore( href ) {
+	function createSaveStore( href, useDB ) {
 		var url = new URL( href, document.baseURI ).href;
 		var prefix = "ink-reader:" + url + ":";
 		var db = window.cpDB;
-		var preference = "ink-indexeddb:" + JSON.stringify( [ db && db.root, url ] );
+		// 沿用旧版开关键，仅标记已提交的存档位置，不决定作者的目标存储。
+		var marker = "ink-indexeddb:" + JSON.stringify( [ db && db.root, url ] );
 		var slots = [ "1", "2", "3", "legacy" ];
 		var progress = [ "auto", "position" ];
 		var keys = progress.concat( slots );
@@ -523,12 +527,12 @@
 			return key === "legacy" ? "ink-save-" + href : prefix + key;
 		}
 
-		function selected() {
-			return localStorage.getItem( preference ) === "1";
+		function storedInDB() {
+			return localStorage.getItem( marker ) === "1";
 		}
 
-		function checkSelection() {
-			if ( selected() !== store.indexed ) {
+		function checkLocation() {
+			if ( storedInDB() !== store.indexed ) {
 				throw new Error( "存储方式已在其他页面更改，请刷新" );
 			}
 		}
@@ -550,18 +554,31 @@
 			} ) ).then( function () { return values; } );
 		}
 
-		// 默认路径保持同步，不打开数据库。手动档只在查看槽位或迁移时读取。
+		// 在渲染开篇或自动保存之前迁移原始快照和位置，保留两者的时间戳配对。
 		store.open = function () {
-			store.indexed = selected();
-			return store.indexed ? readDB( progress ) : readLocal( progress );
+			store.indexed = storedInDB();
+			var migrate = store.indexed !== useDB;
+			var wanted = migrate ? keys : progress;
+			var source = store.indexed ? readDB( wanted ) : readLocal( wanted );
+			if ( !migrate ) {
+				return source;
+			}
+			return Promise.resolve( source ).then( function ( values ) {
+				return Promise.resolve( values ).then( useDB ? moveToDB : moveToLocal ).catch( function ( e ) {
+					// 目标不可写时沿用已读出的源；若其他页面已迁移，不能再用旧副本。
+					checkLocation();
+					log( "存档迁移失败，沿用原存储: ", e );
+					return values;
+				} );
+			} );
 		};
 		store.slots = function () {
-			checkSelection();
+			checkLocation();
 			return store.indexed ? readDB( slots ) : readLocal( slots );
 		};
 		store.write = function ( key, value, done, failed ) {
 			try {
-				checkSelection();
+				checkLocation();
 				var raw = JSON.stringify( value );
 				if ( store.indexed ) {
 					db.set( prefix + key, raw ).then( done, failed );
@@ -591,28 +608,39 @@
 			} ) ).catch( function ( e ) { log( "旧副本未完全清理: ", e ); } );
 		}
 
+		function activateDB( values ) {
+			checkLocation();
+			localStorage.setItem( marker, "1" );
+			store.indexed = true;
+			return values;
+		}
+
 		function moveToDB( values ) {
+			checkLocation();
+			// 初次打开或仅清除了 localStorage：先查库，不用空数据覆盖已有存档。
+			if ( keys.every( function ( key ) { return values[ key ] === null; } ) ) {
+				return readDB( progress ).then( activateDB );
+			}
 			return Promise.all( keys.map( function ( key ) {
 				return values[ key ] === null ? db.delete( prefix + key ) : db.set( prefix + key, values[ key ] );
 			} ) ).then( function () {
-				checkSelection();
-				localStorage.setItem( preference, "1" );
+				activateDB( values );
 			} ).catch( function ( e ) {
 				// cpDB 的各键是独立事务。清除中止操作留下的部分副本。
-				checkSelection();
+				checkLocation();
 				return cleanupDB().then( function () { throw e; } );
 			} ).then( function () {
-				store.indexed = true;
 				try {
 					keys.forEach( function ( key ) { putLocal( key, null ); } );
 				} catch ( e ) {
 					log( "旧副本未完全清理: ", e );
 				}
+				return values;
 			} );
 		}
 
 		function moveToLocal( values ) {
-			checkSelection();
+			checkLocation();
 			var backup = readLocal( keys );
 			var written = [];
 			try {
@@ -620,24 +648,16 @@
 					putLocal( key, values[ key ] );
 					written.push( key );
 				} );
-				localStorage.removeItem( preference );
+				localStorage.removeItem( marker );
 			} catch ( e ) {
 				// 配额不足时逆序撤回已完成的写入；数据库仍是生效的存档。
 				written.reverse().forEach( function ( key ) { putLocal( key, backup[ key ] ); } );
 				throw e;
 			}
 			store.indexed = false;
-			return cleanupDB();
+			return cleanupDB().then( function () { return values; } );
 		}
 
-		// 以偏好键为切换点：目标写完才改偏好、清理源。只触碰本故事的键。
-		store.move = function ( current ) {
-			return Promise.resolve().then( store.slots ).then( function ( values ) {
-				values.auto = JSON.stringify( current );
-				values.position = null; // 新快照已经包含切换瞬间的位置。
-				return store.indexed ? moveToLocal( values ) : moveToDB( values );
-			} );
-		};
 		return store;
 	}
 
@@ -646,7 +666,8 @@
 	function createPlayer( container, href ) {
 		var dom = Renderer.build( container );
 		var source, story;
-		var store = createSaveStore( href );
+		var useDB = ( container.getAttribute( "data-ink-storage" ) || "" ).trim().toLowerCase() === "indexeddb";
+		var store = createSaveStore( href, useDB );
 		var busy = false;
 		var temporary = false;
 		var autoId = null;
@@ -659,6 +680,10 @@
 
 		function notice( text ) {
 			dom.status.textContent = text;
+		}
+
+		function progressNotice( text ) {
+			notice( store.indexed === useDB ? text : text + "（存储迁移失败，仍用原存储）" );
 		}
 
 		function snapshot() {
@@ -696,7 +721,7 @@
 			}
 			store.write( "auto", data, function () {
 				if ( autoId === data.savedAt ) {
-					notice( message || "进度已保存" );
+					progressNotice( message || "进度已保存" );
 				}
 			}, function () {
 				if ( autoId === data.savedAt ) {
@@ -746,32 +771,6 @@
 		function renderSlots( values ) {
 			setBusy( false );
 			[ 1, 2, 3 ].forEach( function ( number ) { renderSlot( number, values ); } );
-			var label = element( dom.slots, "label", "ink-storage" );
-			var checkbox = element( label, "input", "ink-indexeddb" );
-			checkbox.type = "checkbox";
-			checkbox.checked = store.indexed;
-			checkbox.disabled = !window.cpDB;
-			element( label, "span", "", "用 IndexedDB 保存本书进度和存档" + ( checkbox.disabled ? "（不可用）" : "" ) );
-			checkbox.addEventListener( "change", function () {
-				var current = snapshot();
-				if ( !current ) {
-					checkbox.checked = store.indexed;
-					return;
-				}
-				setBusy( true );
-				notice( "正在迁移进度和存档…" );
-				store.move( current ).then( function () {
-					autoId = current.savedAt;
-					notice( store.indexed ? "已切换到 IndexedDB" : "已切回 localStorage" );
-				}, function ( e ) {
-					log( "切换存储失败: ", e );
-					notice( "切换失败，仍用原存储，请检查权限或空间" );
-				} ).then( function () {
-					checkbox.checked = store.indexed;
-					setBusy( false );
-					checkbox.focus( { preventScroll: true } );
-				} );
-			} );
 			dom.slots.querySelector( "button" ).focus( { preventScroll: true } );
 		}
 
@@ -981,7 +980,7 @@
 							data.position = resumePosition( data, values.position );
 							restore( data );
 							autoId = data.savedAt;
-							notice( "已恢复上次进度" );
+							progressNotice( "已恢复上次进度" );
 							return;
 						} catch ( e ) {
 							log( "无法恢复上次进度: ", e );

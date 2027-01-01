@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<title>Ink 可选 IndexedDB 回归测试</title>
+<title>Ink 作者配置 IndexedDB 回归测试</title>
 <pre id="result">测试中…</pre>
 <script src="https://cdn.jsdelivr.net/npm/inkjs@2.3.0/dist/ink-full.js"></script>
 <script>
@@ -11,6 +11,8 @@ const root = 'ink-test-' + Date.now();
 const href = 'https://example.invalid/reader.json';
 const prefix = 'ink-reader:' + href + ':';
 const legacy = 'ink-save-' + href;
+const marker = 'ink-indexeddb:' + JSON.stringify([root, href]);
+const authored = {storage: 'indexeddb'};
 const local = new Map();
 const databases = new Set();
 const result = document.querySelector('#result');
@@ -31,9 +33,8 @@ const plain = new inkjs.Compiler(source).Compile().ToJson();
 const rich = new inkjs.Compiler(source.replace('岔路口', '岔路口<hr>')).Compile().ToJson();
 let frame, win, db, deniedKey, passed = 0;
 const $ = selector => win.document.querySelector(selector);
-const status = () => $('.ink-status').textContent;
+const status = () => $('.ink-status')?.textContent;
 const text = () => $('.ink-story').textContent;
-const box = () => $('.ink-indexeddb');
 const busy = () => $('.ink-slots').getAttribute('aria-busy') === 'true';
 const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 function check(ok, message) {
@@ -47,7 +48,7 @@ async function waitFor(test) {
     await new Promise(resolve => setTimeout(resolve, 15));
   }
 }
-async function open({title = root, url = href, json = plain, blocked = false} = {}) {
+async function open({title = root, url = href, json = plain, storage, blocked = false, abort = false} = {}) {
   frame?.remove();
   frame = document.createElement('iframe');
   frame.width = 320;
@@ -88,23 +89,26 @@ async function open({title = root, url = href, json = plain, blocked = false} = 
   }
   await load('script', 'Common.js');
   db = win.cpDB;
+  if (abort) abortPut();
   await load('link', 'Ink.css');
-  await load('script', 'Ink.js');
+  const storyLink = doc.createElement('link');
+  storyLink.rel = 'ink-game';
+  storyLink.href = url;
+  doc.head.append(storyLink);
   const mount = doc.createElement('div');
+  mount.className = 'ink-mount';
+  mount.dataset.ink = 'auto';
+  if (storage !== undefined) mount.setAttribute('data-ink-storage', storage);
   mount.style.setProperty('--ink-height', '320px');
   doc.body.append(mount);
-  win.CPIink.createPlayer(mount, url);
+  await load('script', 'Ink.js');
   await waitFor(() => status() && !status().includes('正在'));
   await tick();
 }
 async function panel() {
   if ($('.ink-slots').hidden) $('.ink-bookmark').click();
-  await waitFor(() => box() && !busy());
-}
-async function change() {
-  await panel();
-  box().click();
-  await waitFor(() => !busy());
+  await waitFor(() => $('.ink-slot') && !busy());
+  if ($('.ink-slots input') || $('.ink-slots').children.length !== 3) throw Error('读者面板只应显示三个槽位');
 }
 async function slot(index, kind) {
   await panel();
@@ -131,38 +135,47 @@ async function run() {
   await tick();
   await slot(3, 'save');
   await panel();
-  check(!box().checked && !databases.size, '默认关闭，查看和保存不打开 IndexedDB');
+  await waitFor(() => local.has(prefix + 'position'));
+  const position = local.get(prefix + 'position');
+  check(!databases.size && !local.has(marker), '默认使用本地存储，不打开 IndexedDB');
   check($('.ink-slots').scrollWidth <= $('.ink-slots').clientWidth, '窄屏不溢出');
   const previous = local.get(prefix + 'auto');
   const manual = local.get(prefix + '3');
-  abortPut();
-  await change();
-  check(!box().checked && status().includes('失败') && local.get(prefix + 'auto') === previous &&
-    local.get(prefix + '3') === manual, '事务中止后保留原存储');
+  await open({storage: 'unknown'});
+  check(!databases.size && text().includes('第 2 条路线'), '未识别的配置不启用数据库');
+  await open({...authored, abort: true});
+  check(status().includes('迁移失败') && !local.has(marker) && local.get(prefix + 'auto') === previous &&
+    local.get(prefix + '3') === manual && text().includes('第 2 条路线'), '事务中止后从原存储续读');
   check(!(await db.keys()).length, '事务部分成功时清理本书的未启用副本');
-  deniedKey = 'ink-indexeddb:' + JSON.stringify([root, href]);
-  await change();
-  check(!box().checked && status().includes('失败') && local.get(prefix + 'auto') === previous &&
-    !(await db.keys()).length, '偏好写入失败时保留源存档，撤回目标写入');
+  deniedKey = marker;
+  await open(authored);
+  check(status().includes('迁移失败') && local.get(prefix + 'auto') === previous &&
+    !(await db.keys()).length, '位置标记写入失败时保留源存档，撤回目标写入');
   deniedKey = null;
   await db.set('other:book', 17);
-  await change();
-  check(box().checked && status().includes('已切换') && !local.has(legacy) &&
-    ![...local.keys()].some(k => k.startsWith(prefix)), '成功后只保留开关，不双写原存档');
+  await open(authored);
+  check(local.get(marker) === '1' && status().includes('恢复') && !local.has(legacy) &&
+    ![...local.keys()].some(k => k.startsWith(prefix)), '作者启用后自动迁移，原存储只保留位置标记');
+  check(await db.get(prefix + 'auto') === previous && await db.get(prefix + 'position') === position &&
+    $('.ink-reader').scrollTop === 287, '迁移不改写自动快照、时间戳和滚动位置');
   check(await db.get(prefix + '3') === manual && await db.has(prefix + '2') &&
     await db.has(prefix + 'legacy'), '已迁移旧版槽和手动槽');
-  await open({title: root + '/子页'});
+  local.delete(marker);
+  await open(authored);
+  check(local.get(marker) === '1' && await db.get(prefix + '3') === manual && text().includes('第 2 条路线'),
+    '仅清除 localStorage 后，作者启用的数据库仍可恢复原进度及槽位');
+  await open({storage: ' IndexedDB ', title: root + '/子页'});
   check(status().includes('恢复') && text().includes('第 2 条路线') && $('.ink-reader').scrollTop === 287 &&
     win.document.querySelectorAll('.ink-choice').length === 2, '同根重开，恢复正文、位置和选项');
   const auto = await db.get(prefix + 'auto');
   $('.ink-reader').scrollTop = 415;
   await tick();
-  await waitFor(async () => await db.has(prefix + 'position'));
+  await waitFor(async () => await db.get(prefix + 'position') !== position);
   check(await db.get(prefix + 'auto') === auto && !local.has(prefix + 'position'), '滚动只更新数据库的轻量位置');
-  await open();
+  await open(authored);
   check($('.ink-reader').scrollTop === 415, '匹配快照的滚动锚点生效');
   await panel();
-  check(box().checked && $('.ink-slot-info').textContent.includes('旧版'), '记住选择并识别旧版第一槽');
+  check($('.ink-slot-info').textContent.includes('旧版'), '作者启用后仍识别旧版第一槽');
   await slot(1, 'load');
   check(!text().includes('路线') && $('.ink-choice').textContent === '登山', '旧版槽可读取');
   $('.ink-choice').click();
@@ -175,36 +188,37 @@ async function run() {
   await slot(3, 'load');
   check(text().includes('第 2 条路线') && $('.ink-reader').scrollTop === 287, '从数据库读取独立分支');
   const before = await db.get(prefix + 'auto');
-  await open({blocked: true});
+  await open({...authored, blocked: true});
   $('.ink-choice').click();
   check(status().includes('暂不保存') && text().includes('第 1 条路线') && !local.has(prefix + 'auto'), '数据库暂时不可读不覆盖进度，仍可阅读');
+  await open({blocked: true});
+  check(status().includes('暂不保存') && local.get(marker) === '1' && !local.has(prefix + 'auto'), '作者移除属性但原数据库不可读时也不覆盖旧档');
   await open({title: root + '-other'});
   await panel();
-  check(!box().checked && !text().includes('路线'), '其他页面根不继承开关或 IndexedDB 数据');
-  await open({url: href + '?v=2'});
+  check(!text().includes('路线') && local.has(prefix + 'auto'), '其他页面根不继承数据库配置或存档');
+  const second = href + '?v=2';
+  await open({url: second});
   await panel();
-  check(!box().checked && !text().includes('路线'), '同根不同故事不继承开关');
-  await open({url: href + '?v=2', blocked: true});
-  await change();
-  check(!box().checked && status().includes('失败'), '浏览器拒绝打开 IndexedDB 时开关回退');
-  await open();
+  check(!text().includes('路线') && local.has('ink-reader:' + second + ':auto'), '同根不同故事按各自页面配置存档');
+  await open({...authored, url: second, blocked: true});
+  check(status().includes('迁移失败') && status().includes('恢复'), '浏览器拒绝启用 IndexedDB 时回退到原存储');
+  await open(authored);
   check(await db.get(prefix + 'auto') === before && text().includes('第 2 条路线'), '数据库恢复后仍可续读');
   deniedKey = prefix + '2';
-  await change();
-  check(box().checked && status().includes('失败') && await db.get(prefix + 'auto') === before &&
+  await open();
+  check(local.get(marker) === '1' && status().includes('迁移失败') && await db.get(prefix + 'auto') === before &&
     await db.get(prefix + '3') === manual && !local.has(prefix + '1'), '切回失败回滚部分本地写入，数据库保持原状');
   deniedKey = null;
-  await change();
-  check(!box().checked && local.get(prefix + '3') === manual && local.has(legacy) &&
-    !await db.has(prefix + 'auto') && await db.get('other:book') === 17, '迁回进度和各槽，清理时不影响其他键');
+  await open();
+  check(!local.has(marker) && local.get(prefix + '3') === manual && local.has(legacy) &&
+    !await db.has(prefix + 'auto') && await db.get('other:book') === 17, '移除作者属性后自动迁回旧版开关所指存档，不影响其他键');
   await open();
   check($('.ink-reader').scrollTop === 287 && text().includes('第 2 条路线'), '迁回 localStorage 后重开');
   await slot(1, 'load');
   check(text().includes('第 1 条路线'), '迁回后可读取在数据库中保存的新槽');
-  const formatted = {url: href + '?rich', json: rich};
+  const formatted = {...authored, url: href + '?rich', json: rich};
   await open(formatted);
-  await change();
-  $('.ink-bookmark').click();
+  check(await db.has('ink-reader:' + formatted.url + ':auto') && !local.has('ink-reader:' + formatted.url + ':auto'), '新作品首次打开直接存入作者指定的数据库');
   $('.ink-choice').click();
   await waitFor(() => status().includes('进度已保存'));
   await open(formatted);
