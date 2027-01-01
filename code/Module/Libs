@@ -73,7 +73,7 @@ local LIBRARIES = {
 		},
 		inkplayer = {
 			page = 'MediaWiki:Ink.js',
-			version = '5',
+			version = '6',
 			depends = { js = { 'ink' }, css = { 'inkplayer' } }
 		},
 		navaccount = {
@@ -111,7 +111,7 @@ local LIBRARIES = {
 	css = {
 		inkplayer = {
 			page = 'MediaWiki:Ink.css',
-			version = '3',
+			version = '4',
 			depends = {}
 		},
 		forum = {

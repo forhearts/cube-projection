@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Ink 可选 IndexedDB 回归测试</title>
+<pre id="result">测试中…</pre>
+<script src="https://cdn.jsdelivr.net/npm/inkjs@2.3.0/dist/ink-full.js"></script>
+<script>
+// 在仓库根目录运行 python -m http.server，访问 /tests/ink-indexeddb.html。
+// 使用真实 Common.js 和临时 IndexedDB；用内存模拟 localStorage，便于测试配额不足。
+const root = 'ink-test-' + Date.now();
+const href = 'https://example.invalid/reader.json';
+const prefix = 'ink-reader:' + href + ':';
+const legacy = 'ink-save-' + href;
+const local = new Map();
+const databases = new Set();
+const result = document.querySelector('#result');
+const source = `VAR route = 0
+岔路口
+* [登山]
+    ~ route = 1
+    -> trip
+* [乘船]
+    ~ route = 2
+    -> trip
+=== trip ===
+第 {route} 条路线
+${'沿途的风景。\n'.repeat(32)}
+* [前进] -> END
+* [返回] -> END`;
+const plain = new inkjs.Compiler(source).Compile().ToJson();
+const rich = new inkjs.Compiler(source.replace('岔路口', '岔路口<hr>')).Compile().ToJson();
+let frame, win, db, deniedKey, passed = 0;
+const $ = selector => win.document.querySelector(selector);
+const status = () => $('.ink-status').textContent;
+const text = () => $('.ink-story').textContent;
+const box = () => $('.ink-indexeddb');
+const busy = () => $('.ink-slots').getAttribute('aria-busy') === 'true';
+const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+function check(ok, message) {
+  if (!ok) throw Error(message);
+  passed++;
+}
+async function waitFor(test) {
+  const end = Date.now() + 3000;
+  while (!await test()) {
+    if (Date.now() > end) throw Error(`超时：${test}；${status()}`);
+    await new Promise(resolve => setTimeout(resolve, 15));
+  }
+}
+async function open({title = root, url = href, json = plain, blocked = false} = {}) {
+  frame?.remove();
+  frame = document.createElement('iframe');
+  frame.width = 320;
+  frame.height = 440;
+  document.body.append(frame);
+  win = frame.contentWindow;
+  const doc = win.document;
+  win.mw = {config: {get: key => key === 'wgPageName' ? title : null},
+    loader: {using: () => ({then() {}})}, log: console.log};
+  win.inkjs = inkjs;
+  win.fetch = async () => new Response(json);
+  win.confirm = () => true;
+  Object.defineProperty(win, 'localStorage', {value: {
+    getItem: key => local.get(key) ?? null,
+    setItem(key, value) {
+      if (key === deniedKey) throw new DOMException('空间不足', 'QuotaExceededError');
+      local.set(key, String(value));
+    },
+    removeItem: key => local.delete(key)
+  }});
+  const factory = win.indexedDB;
+  const connect = factory.open.bind(factory);
+  factory.open = (name, version) => {
+    if (!name.startsWith('cp:root:' + root)) throw Error('不允许打开非测试库');
+    databases.add(name);
+    return connect(name, version);
+  };
+  if (blocked) Object.defineProperty(win, 'indexedDB', {get() { throw Error('拒绝访问'); }});
+  async function load(tag, file) {
+    await new Promise((resolve, reject) => {
+      const el = doc.createElement(tag);
+      el.onload = resolve;
+      el.onerror = reject;
+      if (tag === 'link') el.rel = 'stylesheet';
+      el[tag === 'link' ? 'href' : 'src'] = '../code/MediaWiki/' + file;
+      doc.head.append(el);
+    });
+  }
+  await load('script', 'Common.js');
+  db = win.cpDB;
+  await load('link', 'Ink.css');
+  await load('script', 'Ink.js');
+  const mount = doc.createElement('div');
+  mount.style.setProperty('--ink-height', '320px');
+  doc.body.append(mount);
+  win.CPIink.createPlayer(mount, url);
+  await waitFor(() => status() && !status().includes('正在'));
+  await tick();
+}
+async function panel() {
+  if ($('.ink-slots').hidden) $('.ink-bookmark').click();
+  await waitFor(() => box() && !busy());
+}
+async function change() {
+  await panel();
+  box().click();
+  await waitFor(() => !busy());
+}
+async function slot(index, kind) {
+  await panel();
+  $(`.ink-slot:nth-child(${index}) .ink-${kind}`).click();
+  await waitFor(() => !busy() && !status().includes('正在'));
+}
+function abortPut() {
+  const proto = win.IDBObjectStore.prototype;
+  const put = proto.put;
+  proto.put = function (...args) {
+    proto.put = put;
+    const req = put.apply(this, args);
+    req.onsuccess = () => req.transaction.abort();
+    return req;
+  };
+}
+async function run() {
+  await open();
+  local.set(legacy, JSON.parse(local.get(prefix + 'auto')).state);
+  await slot(2, 'save');
+  $('.ink-choice:last-child').click();
+  await tick();
+  $('.ink-reader').scrollTop = 287;
+  await tick();
+  await slot(3, 'save');
+  await panel();
+  check(!box().checked && !databases.size, '默认关闭，查看和保存不打开 IndexedDB');
+  check($('.ink-slots').scrollWidth <= $('.ink-slots').clientWidth, '窄屏不溢出');
+  const previous = local.get(prefix + 'auto');
+  const manual = local.get(prefix + '3');
+  abortPut();
+  await change();
+  check(!box().checked && status().includes('失败') && local.get(prefix + 'auto') === previous &&
+    local.get(prefix + '3') === manual, '事务中止后保留原存储');
+  check(!(await db.keys()).length, '事务部分成功时清理本书的未启用副本');
+  deniedKey = 'ink-indexeddb:' + JSON.stringify([root, href]);
+  await change();
+  check(!box().checked && status().includes('失败') && local.get(prefix + 'auto') === previous &&
+    !(await db.keys()).length, '偏好写入失败时保留源存档，撤回目标写入');
+  deniedKey = null;
+  await db.set('other:book', 17);
+  await change();
+  check(box().checked && status().includes('已切换') && !local.has(legacy) &&
+    ![...local.keys()].some(k => k.startsWith(prefix)), '成功后只保留开关，不双写原存档');
+  check(await db.get(prefix + '3') === manual && await db.has(prefix + '2') &&
+    await db.has(prefix + 'legacy'), '已迁移旧版槽和手动槽');
+  await open({title: root + '/子页'});
+  check(status().includes('恢复') && text().includes('第 2 条路线') && $('.ink-reader').scrollTop === 287 &&
+    win.document.querySelectorAll('.ink-choice').length === 2, '同根重开，恢复正文、位置和选项');
+  const auto = await db.get(prefix + 'auto');
+  $('.ink-reader').scrollTop = 415;
+  await tick();
+  await waitFor(async () => await db.has(prefix + 'position'));
+  check(await db.get(prefix + 'auto') === auto && !local.has(prefix + 'position'), '滚动只更新数据库的轻量位置');
+  await open();
+  check($('.ink-reader').scrollTop === 415, '匹配快照的滚动锚点生效');
+  await panel();
+  check(box().checked && $('.ink-slot-info').textContent.includes('旧版'), '记住选择并识别旧版第一槽');
+  await slot(1, 'load');
+  check(!text().includes('路线') && $('.ink-choice').textContent === '登山', '旧版槽可读取');
+  $('.ink-choice').click();
+  await waitFor(() => status().includes('进度已保存'));
+  await slot(1, 'save');
+  check(JSON.parse(await db.get(prefix + '1')).lines.includes('第 1 条路线'), '启用后存档写入 IndexedDB');
+  abortPut();
+  await slot(3, 'save');
+  check(status().includes('失败') && await db.get(prefix + '3') === manual, '保存等到事务提交，失败不报成功');
+  await slot(3, 'load');
+  check(text().includes('第 2 条路线') && $('.ink-reader').scrollTop === 287, '从数据库读取独立分支');
+  const before = await db.get(prefix + 'auto');
+  await open({blocked: true});
+  $('.ink-choice').click();
+  check(status().includes('暂不保存') && text().includes('第 1 条路线') && !local.has(prefix + 'auto'), '数据库暂时不可读不覆盖进度，仍可阅读');
+  await open({title: root + '-other'});
+  await panel();
+  check(!box().checked && !text().includes('路线'), '其他页面根不继承开关或 IndexedDB 数据');
+  await open({url: href + '?v=2'});
+  await panel();
+  check(!box().checked && !text().includes('路线'), '同根不同故事不继承开关');
+  await open({url: href + '?v=2', blocked: true});
+  await change();
+  check(!box().checked && status().includes('失败'), '浏览器拒绝打开 IndexedDB 时开关回退');
+  await open();
+  check(await db.get(prefix + 'auto') === before && text().includes('第 2 条路线'), '数据库恢复后仍可续读');
+  deniedKey = prefix + '2';
+  await change();
+  check(box().checked && status().includes('失败') && await db.get(prefix + 'auto') === before &&
+    await db.get(prefix + '3') === manual && !local.has(prefix + '1'), '切回失败回滚部分本地写入，数据库保持原状');
+  deniedKey = null;
+  await change();
+  check(!box().checked && local.get(prefix + '3') === manual && local.has(legacy) &&
+    !await db.has(prefix + 'auto') && await db.get('other:book') === 17, '迁回进度和各槽，清理时不影响其他键');
+  await open();
+  check($('.ink-reader').scrollTop === 287 && text().includes('第 2 条路线'), '迁回 localStorage 后重开');
+  await slot(1, 'load');
+  check(text().includes('第 1 条路线'), '迁回后可读取在数据库中保存的新槽');
+  const formatted = {url: href + '?rich', json: rich};
+  await open(formatted);
+  await change();
+  $('.ink-bookmark').click();
+  $('.ink-choice').click();
+  await waitFor(() => status().includes('进度已保存'));
+  await open(formatted);
+  check($('hr') && text().includes('第 1 条路线') && status().includes('恢复'), '含标签的故事保留 v2 分支重放');
+}
+run().finally(async () => {
+  frame?.remove();
+  await Promise.all([...databases].map(name => new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = resolve;
+    req.onerror = () => reject(req.error);
+  })));
+}).then(() => { result.textContent = `通过 ${passed} 项检查`; })
+  .catch(err => { result.textContent = '失败：' + err.stack; console.error(err); });
+</script>
+</html>

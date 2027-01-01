@@ -167,7 +167,7 @@ try {
 - 分区取规范完整标题（含命名空间）的第一段，忽略开头的斜杠和 Wiki 路由前缀。`/a`、`/a/b`、`/a/c` 共享，`/b` 独立。只读属性 `root` 显示分区名。
 - 所有方法返回 Promise。键为非空字符串；`set(key, value)` 写入可结构化克隆的非 undefined 值并返回键。`get(key, fallback)` 只在缺失时返回 fallback（省略为 undefined）。存储失败会拒绝 Promise。
 - `has(key)` 判断是否存在，`delete(key)` 删除单项，`keys()` 列出键，`clear()` 清空整个根目录，包含所有子页面。建议同根的不同组件使用不同键前缀。
-- 数据只在本浏览器保存，不按账号隔离。分区不是同源脚本间的安全边界。现有 Ink 和 Agent API 的 localStorage 格式不变。
+- 数据只在本浏览器保存，不按账号隔离。分区不是同源脚本间的安全边界。清空根目录也会删除同根下已启用 IndexedDB 的 Ink 存档。
 
 ---
 
@@ -181,7 +181,8 @@ try {
 
 - On cubeprojection.miraheze.org save the single JSON exported by Inky to a JSON subpage such as `模块:作品名/main.json` and use its raw URL. No new page parameters, preprocessor or companion files. Existing `js=ink,inkplayer` declarations still work.
 - The story and choices scroll together. The progress bar tracks the displayed text, not the entire branching story. Scroll back to reveal 从头阅读 at bottom right; it is always available for short stories. Restarting resets only automatic progress.
-- Auto-resume and three manual slots (存档) save position and Ink state including pending choices in localStorage per story URL. Ordinary stories also store plain paragraphs. Slot 1 can read an old engine-only save without its missing history. Use a new URL for incompatible revisions or when switching from plain to formatted text.
+- 存档 →「用 IndexedDB 保存本书进度和存档」默认关闭。原有 localStorage 存档按故事 URL 读取，未开启不访问数据库。开启后用 `window.cpDB`，按页面根目录和故事绝对 URL 记住选择。开关保存在 localStorage；进度、轻量滚动位置、三个手动槽和旧版第一槽回退数据使用 `ink-reader:<URL>:` 前缀迁入 IndexedDB，关闭时迁回。切换失败沿用原存储；已开启但数据库读取失败时暂不写入，刷新重试。两者都不跨设备同步，无需额外页面参数。
+- Auto-resume and three manual slots (存档) save position and Ink state including pending choices. Ordinary stories also store plain paragraphs. Slot 1 can read an old engine-only save without its missing history. Use a new URL for incompatible revisions or when switching from plain to formatted text.
 - Restricted HTML directly in Ink prose, no fences or Markdown. Allowed: `<br>`, `<hr>`, `<wbr>`, `<img src="/Special:FilePath/Icon-logo.svg" alt="徽标" width="96" height="96">` and same-line `<a href="/首页" title="站内导航">首页</a>`. Quote static attribute values. Variables may appear as text (including link labels), not in attributes. Choices remain text. No arbitrary attributes, events or styles.
 - Links accept site paths `/…`, queries, fragments and HTTPS URLs. External links open in a new tab with `noopener noreferrer`. In Ink source escape `//` and `#`: `<a href="https:\/\/www.mediawiki.org/\#top">资料</a>`. Images accept site paths and `https://static.wikitide.net/cubeprojectionwiki/…` only; optional `alt`, `title`, `width` and `height` (1–9999). Invalid addresses render as link text or image alt text.
 - For stories with tags, the reader replays the seed and choice path stored inside `story.state.ToJson()` in an isolated instance. No separate transcript or HTML is saved.

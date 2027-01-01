@@ -97,7 +97,10 @@
 	box-shadow: 0 -8px 22px #0001;
 }
 .ink-game .ink-slot { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
-.ink-game .ink-slot + .ink-slot { border-top: 1px solid var(--rule); }
+.ink-game .ink-slot + .ink-slot, .ink-game .ink-storage { border-top: 1px solid var(--rule); }
+.ink-game .ink-storage { display: flex; align-items: center; gap: 8px; padding: 12px 4px; cursor: pointer; }
+.ink-game .ink-indexeddb { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ink-game .ink-slots[aria-busy=true] { opacity: .7; cursor: progress; }
 .ink-game .ink-slot-info { flex: 1; min-width: 0; }
 .ink-game .ink-slot-info small { display: block; color: var(--muted); font-size: 12px; }
 .ink-game .ink-slot-info span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -507,12 +507,148 @@
 		return data;
 	}
 
+	// ---------- 阅读进度存储 ----------
+
+	function createSaveStore( href ) {
+		var url = new URL( href, document.baseURI ).href;
+		var prefix = "ink-reader:" + url + ":";
+		var db = window.cpDB;
+		var preference = "ink-indexeddb:" + JSON.stringify( [ db && db.root, url ] );
+		var slots = [ "1", "2", "3", "legacy" ];
+		var progress = [ "auto", "position" ];
+		var keys = progress.concat( slots );
+		var store = { indexed: false };
+
+		function localKey( key ) {
+			return key === "legacy" ? "ink-save-" + href : prefix + key;
+		}
+
+		function selected() {
+			return localStorage.getItem( preference ) === "1";
+		}
+
+		function checkSelection() {
+			if ( selected() !== store.indexed ) {
+				throw new Error( "存储方式已在其他页面更改，请刷新" );
+			}
+		}
+
+		function readLocal( keys ) {
+			var values = {};
+			keys.forEach( function ( key ) {
+				values[ key ] = localStorage.getItem( localKey( key ) );
+			} );
+			return values;
+		}
+
+		function readDB( keys ) {
+			var values = {};
+			return Promise.all( keys.map( function ( key ) {
+				return db.get( prefix + key, null ).then( function ( raw ) {
+					values[ key ] = raw;
+				} );
+			} ) ).then( function () { return values; } );
+		}
+
+		// 默认路径保持同步，不打开数据库。手动档只在查看槽位或迁移时读取。
+		store.open = function () {
+			store.indexed = selected();
+			return store.indexed ? readDB( progress ) : readLocal( progress );
+		};
+		store.slots = function () {
+			checkSelection();
+			return store.indexed ? readDB( slots ) : readLocal( slots );
+		};
+		store.write = function ( key, value, done, failed ) {
+			try {
+				checkSelection();
+				var raw = JSON.stringify( value );
+				if ( store.indexed ) {
+					db.set( prefix + key, raw ).then( done, failed );
+					return;
+				}
+				localStorage.setItem( localKey( key ), raw );
+			} catch ( e ) {
+				failed( e );
+				return;
+			}
+			if ( done ) {
+				done();
+			}
+		};
+
+		function putLocal( key, value ) {
+			if ( value === null ) {
+				localStorage.removeItem( localKey( key ) );
+			} else {
+				localStorage.setItem( localKey( key ), value );
+			}
+		}
+
+		function cleanupDB() {
+			return Promise.all( keys.map( function ( key ) {
+				return db.delete( prefix + key );
+			} ) ).catch( function ( e ) { log( "旧副本未完全清理: ", e ); } );
+		}
+
+		function moveToDB( values ) {
+			return Promise.all( keys.map( function ( key ) {
+				return values[ key ] === null ? db.delete( prefix + key ) : db.set( prefix + key, values[ key ] );
+			} ) ).then( function () {
+				checkSelection();
+				localStorage.setItem( preference, "1" );
+			} ).catch( function ( e ) {
+				// cpDB 的各键是独立事务。清除中止操作留下的部分副本。
+				checkSelection();
+				return cleanupDB().then( function () { throw e; } );
+			} ).then( function () {
+				store.indexed = true;
+				try {
+					keys.forEach( function ( key ) { putLocal( key, null ); } );
+				} catch ( e ) {
+					log( "旧副本未完全清理: ", e );
+				}
+			} );
+		}
+
+		function moveToLocal( values ) {
+			checkSelection();
+			var backup = readLocal( keys );
+			var written = [];
+			try {
+				keys.forEach( function ( key ) {
+					putLocal( key, values[ key ] );
+					written.push( key );
+				} );
+				localStorage.removeItem( preference );
+			} catch ( e ) {
+				// 配额不足时逆序撤回已完成的写入；数据库仍是生效的存档。
+				written.reverse().forEach( function ( key ) { putLocal( key, backup[ key ] ); } );
+				throw e;
+			}
+			store.indexed = false;
+			return cleanupDB();
+		}
+
+		// 以偏好键为切换点：目标写完才改偏好、清理源。只触碰本故事的键。
+		store.move = function ( current ) {
+			return Promise.resolve().then( store.slots ).then( function ( values ) {
+				values.auto = JSON.stringify( current );
+				values.position = null; // 新快照已经包含切换瞬间的位置。
+				return store.indexed ? moveToLocal( values ) : moveToDB( values );
+			} );
+		};
+		return store;
+	}
+
 	// ---------- Player(整合) ----------
 
 	function createPlayer( container, href ) {
 		var dom = Renderer.build( container );
 		var source, story;
-		var prefix = "ink-reader:" + new URL( href, document.baseURI ).href + ":";
+		var store = createSaveStore( href );
+		var busy = false;
+		var temporary = false;
 		var autoId = null;
 		var timer;
 		var viewport = createViewport( dom, function () {
@@ -526,28 +662,48 @@
 		}
 
 		function snapshot() {
-			var data = {
-				version: hasJournal( story ) ? 2 : 1, savedAt: Date.now(),
-				state: InkStory.save( story ), position: viewport.position()
-			};
-			if ( data.version === 1 ) {
-				data.lines = Array.prototype.map.call( dom.storyEl.children, function ( p ) { return p.textContent; } );
+			try {
+				var data = {
+					version: hasJournal( story ) ? 2 : 1, savedAt: Math.max( Date.now(), autoId + 1 ),
+					state: InkStory.save( story ), position: viewport.position()
+				};
+				if ( data.version === 1 ) {
+					data.lines = Array.prototype.map.call( dom.storyEl.children, function ( p ) { return p.textContent; } );
+				}
+				return data;
+			} catch ( e ) {
+				log( "生成存档失败: ", e );
+				notice( "无法保存当前故事状态" );
+				return null;
 			}
-			return data;
 		}
 
 		function autoSave( message ) {
+			if ( temporary ) {
+				notice( "IndexedDB 读取失败，暂不保存，请刷新重试" );
+				return;
+			}
 			clearTimeout( timer );
 			timer = null;
-			autoId = null;
-			try {
-				var data = snapshot();
-				localStorage.setItem( prefix + "auto", JSON.stringify( data ) );
-				autoId = data.savedAt;
-				notice( message || "进度已保存" );
-			} catch ( e ) {
-				notice( "无法自动保存，请检查浏览器存储空间" );
+			var data = snapshot();
+			if ( !data ) {
+				autoId = null;
+				return;
 			}
+			autoId = data.savedAt;
+			if ( store.indexed ) {
+				notice( "正在保存进度…" );
+			}
+			store.write( "auto", data, function () {
+				if ( autoId === data.savedAt ) {
+					notice( message || "进度已保存" );
+				}
+			}, function () {
+				if ( autoId === data.savedAt ) {
+					autoId = null;
+					notice( "无法自动保存，请检查浏览器存储空间" );
+				}
+			} );
 		}
 
 		// 滚动时不序列化正文。只将位置应用到同一份自动快照。
@@ -557,18 +713,14 @@
 			if ( !autoId ) {
 				return;
 			}
-			try {
-				localStorage.setItem( prefix + "position", JSON.stringify( {
-					savedAt: autoId, position: viewport.position()
-				} ) );
-			} catch ( e ) {
+			store.write( "position", { savedAt: autoId, position: viewport.position() }, null, function () {
 				notice( "阅读位置未能保存" );
-			}
+			} );
 		}
 
-		function resumePosition( data ) {
+		function resumePosition( data, raw ) {
 			try {
-				var saved = JSON.parse( localStorage.getItem( prefix + "position" ) );
+				var saved = JSON.parse( raw );
 				if ( saved && saved.savedAt === data.savedAt && validPosition( saved.position, data.version === 1 ? data.lines.length : Number.MAX_SAFE_INTEGER ) ) {
 					return saved.position;
 				}
@@ -585,14 +737,67 @@
 			}
 		} );
 
+		function setBusy( pending ) {
+			busy = pending;
+			dom.toggle.disabled = dom.restart.disabled = dom.slots.inert = pending;
+			dom.slots.setAttribute( "aria-busy", String( pending ) );
+		}
+
+		function renderSlots( values ) {
+			setBusy( false );
+			[ 1, 2, 3 ].forEach( function ( number ) { renderSlot( number, values ); } );
+			var label = element( dom.slots, "label", "ink-storage" );
+			var checkbox = element( label, "input", "ink-indexeddb" );
+			checkbox.type = "checkbox";
+			checkbox.checked = store.indexed;
+			checkbox.disabled = !window.cpDB;
+			element( label, "span", "", "用 IndexedDB 保存本书进度和存档" + ( checkbox.disabled ? "（不可用）" : "" ) );
+			checkbox.addEventListener( "change", function () {
+				var current = snapshot();
+				if ( !current ) {
+					checkbox.checked = store.indexed;
+					return;
+				}
+				setBusy( true );
+				notice( "正在迁移进度和存档…" );
+				store.move( current ).then( function () {
+					autoId = current.savedAt;
+					notice( store.indexed ? "已切换到 IndexedDB" : "已切回 localStorage" );
+				}, function ( e ) {
+					log( "切换存储失败: ", e );
+					notice( "切换失败，仍用原存储，请检查权限或空间" );
+				} ).then( function () {
+					checkbox.checked = store.indexed;
+					setBusy( false );
+					checkbox.focus( { preventScroll: true } );
+				} );
+			} );
+			dom.slots.querySelector( "button" ).focus( { preventScroll: true } );
+		}
+
 		function showSlots( open ) {
 			dom.slots.hidden = !open;
 			dom.reader.inert = open;
 			dom.toggle.setAttribute( "aria-expanded", String( open ) );
-			if ( open ) {
-				dom.slots.textContent = "";
-				[ 1, 2, 3 ].forEach( renderSlot );
-				dom.slots.querySelector( "button" ).focus( { preventScroll: true } );
+			dom.slots.textContent = "";
+			if ( !open ) {
+				return;
+			}
+			function failed( e ) {
+				log( "无法读取槽位: ", e );
+				setBusy( false );
+				showSlots( false );
+				notice( "存档读取失败，请重试或刷新页面" );
+			}
+			if ( store.indexed ) {
+				setBusy( true );
+				Promise.resolve().then( store.slots ).then( renderSlots, failed );
+			} else {
+				try {
+					renderSlots( store.slots() );
+				} catch ( e ) {
+					failed( e );
+				}
 			}
 		}
 
@@ -605,7 +810,7 @@
 				Renderer.renderEnd( dom.choicesEl );
 			}
 			viewport.jump( point );
-			dom.toggle.disabled = false;
+			dom.toggle.disabled = temporary;
 		}
 
 		function advance() {
@@ -692,16 +897,12 @@
 			display( data.position || { index: 0, ratio: 0 } );
 		}
 
-		function readSlot( number ) {
-			var raw = localStorage.getItem( prefix + number );
-			if ( raw !== null ) {
-				return parseSave( raw );
+		function renderSlot( number, values ) {
+			var raw = values[ number ];
+			var old = number === 1 && values.legacy;
+			function readSlot() {
+				return raw !== null ? parseSave( raw ) : old ? { state: old } : null;
 			}
-			var old = number === 1 && localStorage.getItem( "ink-save-" + href );
-			return old ? { state: old } : null;
-		}
-
-		function renderSlot( number ) {
 			var row = element( dom.slots, "div", "ink-slot" );
 			var info = element( row, "div", "ink-slot-info" );
 			var name = "存档 " + number;
@@ -709,7 +910,7 @@
 			var save = tool( row, "save", "保存到" + name );
 			var load = tool( row, "load", "读取" + name );
 			try {
-				var data = readSlot( number );
+				var data = readSlot();
 				load.disabled = !data;
 				if ( data && data.version ) {
 					if ( data.version === 1 ) {
@@ -724,23 +925,27 @@
 				title.textContent += " · 无法读取";
 			}
 			save.addEventListener( "click", function () {
-				try {
-					var exists = localStorage.getItem( prefix + number ) !== null ||
-						( number === 1 && localStorage.getItem( "ink-save-" + href ) !== null );
-					if ( exists && !window.confirm( "覆盖" + name + "？" ) ) {
-						return;
-					}
-					localStorage.setItem( prefix + number, JSON.stringify( snapshot() ) );
+				if ( ( raw !== null || old ) && !window.confirm( "覆盖" + name + "？" ) ) {
+					return;
+				}
+				var current = snapshot();
+				if ( !current ) {
+					return;
+				}
+				setBusy( true );
+				store.write( number, current, function () {
+					setBusy( false );
 					showSlots( false );
 					dom.toggle.focus( { preventScroll: true } );
 					notice( "已保存到" + name );
-				} catch ( e ) {
+				}, function () {
+					setBusy( false );
 					notice( "保存失败，请检查浏览器存储空间" );
-				}
+				} );
 			} );
 			load.addEventListener( "click", function () {
 				try {
-					restore( readSlot( number ) );
+					restore( readSlot() );
 					autoSave( "已读取" + name );
 					dom.reader.focus( { preventScroll: true } );
 				} catch ( e ) {
@@ -751,7 +956,7 @@
 
 		dom.toggle.addEventListener( "click", function () { showSlots( dom.slots.hidden ); } );
 		container.addEventListener( "keydown", function ( event ) {
-			if ( event.key === "Escape" && !dom.slots.hidden ) {
+			if ( event.key === "Escape" && !busy && !dom.slots.hidden ) {
 				showSlots( false );
 				dom.toggle.focus();
 			}
@@ -769,20 +974,26 @@
 				prepareStory( json );
 				source = json;
 				var initial = new inkjs.Story( source );
-				try {
-					var raw = localStorage.getItem( prefix + "auto" );
-					if ( raw !== null ) {
-						var data = parseSave( raw );
-						data.position = resumePosition( data );
-						restore( data );
-						autoId = data.savedAt;
-						notice( "已恢复上次进度" );
-						return;
+				return Promise.resolve().then( store.open ).then( function ( values ) {
+					if ( values.auto !== null ) {
+						try {
+							var data = parseSave( values.auto );
+							data.position = resumePosition( data, values.position );
+							restore( data );
+							autoId = data.savedAt;
+							notice( "已恢复上次进度" );
+							return;
+						} catch ( e ) {
+							log( "无法恢复上次进度: ", e );
+						}
 					}
-				} catch ( e ) {
-					log( "无法恢复上次进度: ", e );
-				}
-				start( initial );
+					start( initial );
+				}, function ( e ) {
+					// 读取失败不等于空库；不要用开篇覆盖未读到的 IndexedDB 进度。
+					log( "无法读取存储: ", e );
+					temporary = store.indexed;
+					start( initial );
+				} );
 			} )
 			.catch( function ( err ) {
 				log( "加载失败: ", err );
@@ -795,7 +1006,7 @@
 				return InkStory.save( story );
 			},
 			restore: function ( json ) {
-				if ( !story ) {
+				if ( !story || busy ) {
 					return false;
 				}
 				try {
