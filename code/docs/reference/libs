@@ -78,6 +78,8 @@ lemonade, night, coffee, winter</pre>
 <pre><div class="ink-mount" data-ink="auto" data-ink-storage="indexeddb"></div></pre>
 <p>移除该属性即可改回 <code>localStorage</code>。读者下次打开作品时，阅读器会按作者设置自动迁移已有进度、阅读位置和手动存档（包括旧版开关启用的存档）。若迁移失败，仍用原存储；若原存档暂时无法读取，请恢复存储权限后刷新页面。</p>
 <p>IndexedDB 按当前 Wiki 页面根目录和故事 JSON 地址区分存档。同一作品的各个入口请使用相同的设置。两种方式都只在本机保存，不随账号同步。</p>
+<p><strong>场景记录。</strong>自动进度和每个手动存档都只记录本条路线实际进入过的命名场景。例如，进入 <code>scene_1</code> 但没去过 <code>scene_2</code> 时，存档中的 <code>loadedScenes</code> 为 <code>{"scene_1":true}</code>。章节内的小节用完整名称，如 <code>chapter.scene_1</code>。加载整个 JSON 不代表已经进入所有场景。</p>
+<p>确认「从头阅读」会清空本书当前的场景记录，重新显示的开篇不计入，三个手动存档不变。读档时会换回该槽位保存的场景，不会保留后来走过的分支。旧档没有记录且无法重建的场景不会补记。</p>
 <p>默认阅读区高度为 <code>min(65vh, 42rem)</code>。可在挂载点的样式中设置 <code>--ink-height</code>、<code>--ink-font</code>、<code>--ink-paper</code>、<code>--ink-text</code> 和 <code>--ink-accent</code>，调整高度、字体、背景色、文字色和强调色。</p>
 
 <h3>正文中的受限 HTML</h3>

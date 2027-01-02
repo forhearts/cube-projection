@@ -125,6 +125,119 @@ function abortPut() {
     return req;
   };
 }
+const sceneSource = `-> scene_1
+=== scene_1 ===
+起点 {score(3)}
+* [山路] -> scene_2
+* [水路] -> lake.boat
+=== scene_2 ===
+山坡
+-> summit
+=== summit ===
+山顶
+* [返回] -> scene_1
+* [留下] -> END
+=== lake ===
+= boat
+船头
+* [上岸] -> bank
+* [离开] -> END
+= bank
+岸边
+-> END
+=== function score(n)
+~ return n+1`;
+
+async function checkScenes(formatted) {
+  const src = formatted ? sceneSource.replace('起点', '起点<hr>') : sceneSource;
+  const book = {...authored, url: href + (formatted ? '?scenes-rich' : '?scenes'),
+    json: new inkjs.Compiler(src).Compile().ToJson()};
+  const key = 'ink-reader:' + book.url + ':';
+  const read = async (name = 'auto') => JSON.parse(await db.get(key + name));
+  async function expect(paths, label, name) {
+    const saved = await read(name);
+    check(Object.keys(saved.loadedScenes).sort().join(',') === paths.slice().sort().join(',') &&
+      paths.every(path => saved.loadedScenes[path] === true), label);
+  }
+  async function pick(index) {
+    win.document.querySelectorAll('.ink-choice')[index].click();
+    await waitFor(() => status().includes('进度已保存'));
+  }
+  const start = ['scene_1'];
+  const hills = ['scene_1', 'scene_2', 'summit'];
+  const water = ['scene_1', 'lake', 'lake.boat'];
+  await open(book);
+  await expect(start, '只写实际进入的场景，不记录函数或未选项');
+  await slot(1, 'save');
+  await pick(0);
+  await expect(hills, '一次推进中的连续跳转不漏记');
+  await slot(2, 'save');
+  await slot(1, 'load');
+  await expect(start, '读档替换当前场景，不合并后续路径');
+  await pick(1);
+  await expect(water, '嵌套场景按 knot.stitch 区分，不包含山路');
+  await slot(3, 'save');
+  await open(book);
+  check(status().includes('恢复') && text().includes('船头') && !text().includes('山顶'), '重开后只恢复当前路径');
+  await pick(0);
+  await expect([...water, 'lake.bank'], '续读后新增实际进入的场景');
+  win.confirm = () => false;
+  $('.ink-restart').click();
+  await expect([...water, 'lake.bank'], '取消重读保留当前场景');
+  win.confirm = () => true;
+  $('.ink-restart').click();
+  await waitFor(() => status().includes('进度已保存'));
+  await expect([], '确认重读清空当前场景');
+  await expect(start, '重读保留第一槽', '1');
+  await expect(hills, '重读保留第二槽', '2');
+  await expect(water, '重读保留第三槽', '3');
+  await open(book);
+  await slot(1, 'save');
+  await expect([], '重开后开篇不会反向补回已清零的场景', '1');
+  await pick(0);
+  await expect(['scene_2', 'summit'], '重读之后只记新进入的场景');
+  await pick(0);
+  await expect(hills, '再次走回开篇才重新标记它');
+  await slot(3, 'load');
+  await expect(water, '重读后读档仍完整还原旧分支');
+  const invalid = await read('1');
+  invalid.loadedScenes = {scene_2: false};
+  await db.set(key + '1', JSON.stringify(invalid));
+  await slot(1, 'load');
+  check(status().includes('失败') && text().includes('船头'), '损坏的场景标记不能覆盖当前分支');
+  // 读坏档后面板仍展示之前读取的槽位；关闭后再换入旧格式进行测试。
+  $('.ink-bookmark').click();
+  if (formatted) {
+    const old = await read('2');
+    delete old.loadedScenes;
+    const state = JSON.parse(old.state);
+    for (const path of hills) delete state.visitCounts[path];
+    old.state = JSON.stringify(state);
+    await db.set(key + '2', JSON.stringify(old));
+    await slot(2, 'load');
+    check(status().includes('已读取') && $('hr') && text().includes('山顶'), '旧 v2 存档仍可重放');
+    await expect(hills, '旧 v2 通过重放补回场景');
+    state.storySeed++;
+    old.state = JSON.stringify(state);
+    await db.set(key + '1', JSON.stringify(old));
+    await slot(1, 'load');
+    check(status().includes('失败'), '旧 v2 不能跳过其他状态的一致性校验');
+    await expect(hills, '坏档不改变已有场景');
+  } else {
+    const old = await read('3');
+    delete old.loadedScenes;
+    const state = JSON.parse(old.state);
+    delete state.visitCounts.lake;
+    delete state.visitCounts['lake.boat'];
+    old.state = JSON.stringify(state);
+    await db.set(key + '3', JSON.stringify(old));
+    await slot(3, 'load');
+    await expect(start, '旧纯文本档只沿用引擎已有计数，不猜测历史路径');
+    await pick(0);
+    await expect(['scene_1', 'lake.bank'], '旧纯文本档读入后能继续记录后续场景');
+  }
+}
+
 async function run() {
   await open();
   local.set(legacy, JSON.parse(local.get(prefix + 'auto')).state);
@@ -223,6 +336,10 @@ async function run() {
   await waitFor(() => status().includes('进度已保存'));
   await open(formatted);
   check($('hr') && text().includes('第 1 条路线') && status().includes('恢复'), '含标签的故事保留 v2 分支重放');
+  await checkScenes(false);
+  await checkScenes(true);
+  check((await db.get('other:book')) === 17 && await db.has('ink-reader:' + formatted.url + ':auto'),
+    '清空当前路径不清理同根的其他故事和数据');
 }
 run().finally(async () => {
   frame?.remove();

@@ -270,28 +270,90 @@
 
 	// 将种子和路径存入 ToJson；普通故事仍沿用 v1 纯文本存档。
 	function prepareStory( json ) {
-		function needsReplay( token ) {
+		var functions = new Set();
+		var needsReplay = false;
+		function scan( token ) {
 			if ( Array.isArray( token ) ) {
-				return token.some( function ( part, i ) {
-					return ( part === "^<<<md" && token[ i + 1 ] === "\n" ) || needsReplay( part );
+				token.forEach( function ( part, i ) {
+					if ( part === "^<<<md" && token[ i + 1 ] === "\n" ) {
+						needsReplay = true;
+					}
+					scan( part );
 				} );
+			} else if ( typeof token === "string" ) {
+				if ( !needsReplay && token.charAt( 0 ) === "^" && token.search( inlineTag ) !== -1 ) {
+					needsReplay = true;
+				}
+			} else if ( token && typeof token === "object" ) {
+				// Ink 函数和普通 knot 同属顶层命名容器，但调用函数不算进入场景。
+				if ( typeof token[ "f()" ] === "string" ) {
+					functions.add( token[ "f()" ] );
+				}
+				Object.keys( token ).forEach( function ( key ) { scan( token[ key ] ); } );
 			}
-			if ( typeof token === "string" ) {
-				return token.charAt( 0 ) === "^" && token.search( inlineTag ) !== -1;
-			}
-			return token && typeof token === "object" && Object.keys( token ).some( function ( key ) {
-				return needsReplay( token[ key ] );
-			} );
 		}
 		var root = json.root;
-		if ( !Array.isArray( root ) || !needsReplay( root ) ) {
-			return;
+		scan( root );
+		if ( !Array.isArray( root ) || !needsReplay ) {
+			return functions;
 		}
 		var named = root[ root.length - 1 ] || {};
 		var decl = named[ "global decl" ] || [ "ev", "/ev", "end", null ];
 		decl.splice( 1, 0, "str", "/str", { "VAR=": JOURNAL } );
 		named[ "global decl" ] = decl;
 		root[ root.length - 1 ] = named;
+		return functions;
+	}
+
+	// Inky 默认只统计被剧情引用的节点。让引擎一起统计 knot 和 stitch，
+	// 从而覆盖一轮内的连续跳转，并让 Ink 自己回滚换行预读产生的临时访问。
+	function countScenes( story, functions ) {
+		var paths = new Map();
+		function register( container, prefix ) {
+			var named = container.namedOnlyContent;
+			if ( !named ) {
+				return;
+			}
+			named.forEach( function ( child, name ) {
+				if ( name === "global decl" || /^(c|g)-\d+$/.test( name ) || ( !prefix && functions.has( name ) ) ) {
+					return;
+				}
+				var path = prefix + name;
+				paths.set( path, child.visitsShouldBeCounted );
+				child.visitsShouldBeCounted = true;
+				if ( !prefix ) {
+					register( child, name + "." );
+				}
+			} );
+		}
+		register( story.mainContentContainer, "" );
+		return paths;
+	}
+
+	// 只保存已加载的场景。重读后的开篇已展示，但以此时的计数为新基线，
+	// 不清空 Ink 自己用于条件判断的访问次数；读档时也不合并上一条分支。
+	function sceneProgress( story, paths, saved ) {
+		var loaded = Object.create( null );
+		var pending = new Map();
+		paths.forEach( function ( original, path ) {
+			var count = story.state.VisitCountAtPathString( path );
+			if ( saved ? saved[ path ] === true : count > 0 ) {
+				loaded[ path ] = true;
+			} else {
+				pending.set( path, count );
+			}
+		} );
+		return {
+			loaded: loaded,
+			advance: function () {
+				pending.forEach( function ( before, path ) {
+					if ( story.state.VisitCountAtPathString( path ) > before ) {
+						loaded[ path ] = true;
+						pending.delete( path );
+					}
+				} );
+			}
+		};
 	}
 
 	function resourceUrl( value, image ) {
@@ -502,6 +564,10 @@
 		var data = JSON.parse( raw );
 		if ( !data || typeof data.state !== "string" || typeof data.savedAt !== "number" ||
 			( data.version !== 1 && data.version !== 2 ) ||
+			( data.loadedScenes !== undefined && ( !data.loadedScenes || typeof data.loadedScenes !== "object" ||
+				Array.isArray( data.loadedScenes ) || Object.keys( data.loadedScenes ).some( function ( path ) {
+					return data.loadedScenes[ path ] !== true;
+				} ) ) ) ||
 			( data.version === 1 && ( !Array.isArray( data.lines ) ||
 				!data.lines.every( function ( line ) { return typeof line === "string"; } ) ) ) ||
 			!validPosition( data.position, data.version === 1 ? data.lines.length : Number.MAX_SAFE_INTEGER ) ) {
@@ -665,7 +731,7 @@
 
 	function createPlayer( container, href ) {
 		var dom = Renderer.build( container );
-		var source, story;
+		var source, story, functions, scenes;
 		var useDB = ( container.getAttribute( "data-ink-storage" ) || "" ).trim().toLowerCase() === "indexeddb";
 		var store = createSaveStore( href, useDB );
 		var busy = false;
@@ -690,7 +756,7 @@
 			try {
 				var data = {
 					version: hasJournal( story ) ? 2 : 1, savedAt: Math.max( Date.now(), autoId + 1 ),
-					state: InkStory.save( story ), position: viewport.position()
+					state: InkStory.save( story ), position: viewport.position(), loadedScenes: scenes.loaded
 				};
 				if ( data.version === 1 ) {
 					data.lines = Array.prototype.map.call( dom.storyEl.children, function ( p ) { return p.textContent; } );
@@ -812,9 +878,14 @@
 			dom.toggle.disabled = temporary;
 		}
 
-		function advance() {
+		function advance( openingPaths, restart ) {
 			var first = dom.storyEl.children.length;
 			appendTurn( dom.storyEl, story );
+			if ( openingPaths ) {
+				scenes = sceneProgress( story, openingPaths, restart ? {} : null );
+			} else {
+				scenes.advance();
+			}
 			display( { index: first, ratio: 0 } );
 			autoSave();
 		}
@@ -843,18 +914,19 @@
 				story.variablesState.$( JOURNAL, String( story.state.storySeed ) );
 			}
 			dom.storyEl.textContent = "";
-			advance();
+			advance( countScenes( story, functions ), !initial );
 		}
 
 		// ToJson 只有最后一次输出。用存档内的种子和路径在隔离实例重建历史，
 		// 不在已加载的引擎上重复执行分支。当前节点和重建结果必须一致。
-		function replay( next, fragment ) {
+		function replay( next, fragment, paths, legacy ) {
 			var path = next.variablesState.$( JOURNAL ).split( "," );
 			var seed = path.shift();
 			if ( !/^-?\d+$/.test( seed ) || !Number.isSafeInteger( Number( seed ) ) ) {
 				throw new Error( "缺少 Ink 选择记录" );
 			}
 			var copy = new inkjs.Story( source );
+			countScenes( copy, functions );
 			copy.state.storySeed = Number( seed );
 			copy.variablesState.$( JOURNAL, seed );
 			appendTurn( fragment, copy );
@@ -866,9 +938,28 @@
 				appendTurn( fragment, copy );
 			} );
 			// 读取 currentChoices 会为选项设置 index，比较前统一处理。
-			if ( copy.currentChoices.length !== next.currentChoices.length || InkStory.save( copy ) !== InkStory.save( next ) ) {
-				throw new Error( "重建结果与存档不符" );
+			if ( copy.currentChoices.length === next.currentChoices.length ) {
+				var actual = InkStory.save( copy );
+				var expected = InkStory.save( next );
+				if ( actual === expected ) {
+					return next;
+				}
+				// 旧 v2 档没有新增计数。只允许重放多出本版开启的访问项，
+				// 其余引擎状态仍须完全一致。保留重放实例以补齐旧路径的计数。
+				if ( legacy ) {
+					var replayed = JSON.parse( actual );
+					var saved = JSON.parse( expected );
+					paths.forEach( function ( original, path ) {
+						if ( !original && !Object.prototype.hasOwnProperty.call( saved.visitCounts, path ) ) {
+							delete replayed.visitCounts[ path ];
+						}
+					} );
+					if ( JSON.stringify( replayed ) === JSON.stringify( saved ) ) {
+						return copy;
+					}
+				}
 			}
+			throw new Error( "重建结果与存档不符" );
 		}
 
 		// 先在另一个实例中读档，失败时不动当前的故事和正文。旧版仅保存了引擎状态。
@@ -878,8 +969,9 @@
 				throw new Error( "无法读取引擎状态" );
 			}
 			var fragment = document.createDocumentFragment();
+			var paths = countScenes( next, functions );
 			if ( hasJournal( next ) ) {
-				replay( next, fragment );
+				next = replay( next, fragment, paths, !data.loadedScenes );
 			} else if ( data.version === 2 ) {
 				throw new Error( "当前故事不支持此存档" );
 			} else {
@@ -890,6 +982,7 @@
 			if ( data.position && !validPosition( data.position, fragment.children.length ) ) {
 				throw new Error( "阅读位置无效" );
 			}
+			scenes = sceneProgress( next, paths, data.loadedScenes );
 			story = next;
 			dom.storyEl.textContent = "";
 			dom.storyEl.appendChild( fragment );
@@ -970,7 +1063,7 @@
 		Renderer.appendText( dom.storyEl, "正在加载游戏…" );
 		Loader.loadSource( href )
 			.then( function ( json ) {
-				prepareStory( json );
+				functions = prepareStory( json );
 				source = json;
 				var initial = new inkjs.Story( source );
 				return Promise.resolve().then( store.open ).then( function ( values ) {
